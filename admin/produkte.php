@@ -21,7 +21,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $description = trim((string) ($_POST['pershkrimi'] ?? ''));
             $price = filter_var($_POST['cmimi'] ?? null, FILTER_VALIDATE_FLOAT);
             $minimumStock = filter_var($_POST['stoku_minimal'] ?? null, FILTER_VALIDATE_INT);
-            $image = trim((string) ($_POST['imazhi'] ?? ''));
             $active = isset($_POST['aktiv']) ? 1 : 0;
             $visible = isset($_POST['i_dukshem_ne_web']) ? 1 : 0;
             $slugText = trim((string) ($_POST['slug'] ?? ''));
@@ -32,8 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($sku === '' || strlen($sku) > 50 || $name === '' || strlen($name) > 150
                 || $slug === '' || strlen($slug) > 190 || $price === false || $price < 0
                 || $minimumStock === false || $minimumStock < 0
-                || ($categoryId !== null && $categoryId < 1)
-                || ($image !== '' && !preg_match('~^https?://~i', $image))) {
+                || ($categoryId !== null && $categoryId < 1)) {
                 throw new DomainException('Plotësoni të dhënat e produktit me vlera të vlefshme.');
             }
             if ($categoryId !== null) {
@@ -44,8 +42,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
             $beforeSnapshot = null;
+            $beforeProduct = null;
             if ($id > 0) {
-                $beforeQuery = $pdo->prepare('SELECT id,sku,emri,cmimi,stoku_minimal,aktiv,i_dukshem_ne_web FROM me_produktet WHERE id=?');
+                $beforeQuery = $pdo->prepare('SELECT id,sku,emri,cmimi,stoku_minimal,aktiv,i_dukshem_ne_web,imazhi FROM me_produktet WHERE id=?');
                 $beforeQuery->execute([$id]);
                 $beforeProduct = $beforeQuery->fetch();
                 if (!$beforeProduct) {
@@ -53,10 +52,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $beforeSnapshot = ['sku'=>$beforeProduct['sku'],'product_name'=>$beforeProduct['emri'],'price'=>(float)$beforeProduct['cmimi'],'minimum_stock'=>(int)$beforeProduct['stoku_minimal'],'active'=>(bool)$beforeProduct['aktiv'],'web_visible'=>(bool)$beforeProduct['i_dukshem_ne_web']];
             }
+            $uploadedImage = admin_store_uploaded_image($_FILES['imazhi'] ?? null);
+            $image = $uploadedImage ?? (isset($_POST['hiq_imazhin']) ? null : ($beforeProduct['imazhi'] ?? null));
             $values = [
                 'sku' => $sku, 'slug' => $slug, 'name' => $name, 'brand' => $brand ?: null,
                 'category_id' => $categoryId, 'description' => $description ?: null, 'price' => $price,
-                'minimum_stock' => $minimumStock, 'image' => $image ?: null,
+                'minimum_stock' => $minimumStock, 'image' => $image,
                 'active' => $active, 'visible' => $visible,
             ];
             if ($id > 0) {
@@ -178,7 +179,7 @@ render_flash();
 <div class="grid-two products-form-grid">
     <section class="panel">
         <h2><?= $editProduct ? 'Përditëso produktin' : 'Shto produkt' ?></h2>
-        <form method="post" class="form-grid">
+        <form method="post" enctype="multipart/form-data" class="form-grid">
             <?= csrf_field() ?><input type="hidden" name="action" value="save_product">
             <input type="hidden" name="id" value="<?= e($formProduct['id'] ?? '') ?>">
             <div class="field"><label for="sku">SKU</label><input id="sku" name="sku" maxlength="50" value="<?= e($formProduct['sku'] ?? '') ?>" required></div>
@@ -190,7 +191,11 @@ render_flash();
             </select></div>
             <div class="field"><label for="cmimi">Çmimi (€)</label><input id="cmimi" name="cmimi" type="number" min="0" step="0.01" value="<?= e($formProduct['cmimi'] ?? '') ?>" required></div>
             <div class="field"><label for="minimum">Stoku minimal</label><input id="minimum" name="stoku_minimal" type="number" min="0" value="<?= e($formProduct['stoku_minimal'] ?? 5) ?>" required></div>
-            <div class="field"><label for="imazhi">URL e imazhit (opsionale)</label><input id="imazhi" name="imazhi" type="url" maxlength="255" value="<?= e($formProduct['imazhi'] ?? '') ?>"></div>
+            <div class="field"><label for="imazhi">Fotografia e produktit (opsionale)</label>
+                <input id="imazhi" name="imazhi" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
+                <p class="help">Zgjidhni fotografi JPG, PNG, WebP ose AVIF (maksimumi 8 MB). Pa fotografi të re, ruhet ajo aktuale.</p>
+                <?php if (!empty($formProduct['imazhi'])): ?><label><input type="checkbox" name="hiq_imazhin" value="1"> Hiqe fotografinë aktuale</label><?php endif; ?>
+            </div>
             <div class="field"><label for="pershkrimi">Përshkrimi</label><textarea id="pershkrimi" name="pershkrimi"><?= e($formProduct['pershkrimi'] ?? '') ?></textarea></div>
             <div class="field"><label><input type="checkbox" name="aktiv" value="1" <?= !isset($formProduct['aktiv']) || $formProduct['aktiv'] ? 'checked' : '' ?>> Produkt aktiv</label>
                 <label><input type="checkbox" name="i_dukshem_ne_web" value="1" <?= !isset($formProduct['i_dukshem_ne_web']) || $formProduct['i_dukshem_ne_web'] ? 'checked' : '' ?>> Shfaq në web</label></div>

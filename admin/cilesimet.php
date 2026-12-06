@@ -60,7 +60,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!hb_design_is_ready($pdo)) {
                 throw new DomainException('Ekzekutoni fillimisht migrimin 003_visual_design_studio.sql.');
             }
-            $design = hb_design_validate($_POST['design'] ?? []);
+            $designInput = $_POST['design'] ?? [];
+            if (!is_array($designInput)) {
+                throw new DomainException('Konfigurimi i dizajnit nuk është i vlefshëm.');
+            }
+            $designUploads = [
+                'design_background_image' => ['background', 'image'],
+                'design_hero_image' => ['hero', 'background_image'],
+                'design_hero_poster' => ['hero', 'poster'],
+            ];
+            foreach ($designUploads as $field => [$section, $key]) {
+                $uploadedImage = admin_store_uploaded_image($_FILES[$field] ?? null);
+                if ($uploadedImage !== null) {
+                    $segments = explode('/', $uploadedImage);
+                    $designInput[$section][$key] = app_url(
+                        '/' . implode('/', array_map('rawurlencode', $segments))
+                    );
+                }
+            }
+            $design = hb_design_validate($designInput);
             $designJson = json_encode($design, JSON_THROW_ON_ERROR);
             if ($action === 'publish_design') {
                 $statement = $pdo->prepare(
@@ -217,6 +235,6 @@ render_flash();
     </form>
 </section>
 <?php if (!$mustChangePassword && $current_role === 'admin'): ?>
-    <script src="<?= e(app_url('/admin/visual-design-studio.js')) ?>" defer></script>
+    <script src="<?= e(app_url('/admin/visual-design-studio.js?v=' . filemtime(__DIR__ . '/visual-design-studio.js'))) ?>" defer></script>
 <?php endif; ?>
 <?php admin_footer(); ?>

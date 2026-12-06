@@ -659,6 +659,9 @@
             }
             try {
                 const url = new URL(value, window.location.origin);
+                if (!video && url.protocol === 'blob:' && url.origin === window.location.origin) {
+                    return url.href;
+                }
                 if (!['http:', 'https:'].includes(url.protocol)
                     || (value.startsWith('/') && !url.pathname.includes('/web-images/'))
                     || (video ? !/\.(mp4|webm)$/i.test(url.pathname)

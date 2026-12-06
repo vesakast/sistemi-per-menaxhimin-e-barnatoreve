@@ -33,7 +33,7 @@ Përdoruesit kryesorë janë:
 | FR-10 | Klienti mund të krijojë llogari, të shohë porositë e veta dhe të ruajë produkte të preferuara. | Llogaria lidhet me porositë përmes `klient_id`; endpoint-et e klientit kërkojnë sesion dhe veprimet e shkrimit token CSRF. |
 | FR-11 | Klienti mund të zgjedhë preferencat për njoftime; administratori mund të konfigurojë sete/oferta me produkte të katalogut. | Pëlqimet dhe përbërja e seteve ruhen në databazë; çmimet dhe përbërësit validohen në server. |
 | FR-12 | Dyqani paraqet katalog, kërkim, sete/oferta dhe bestseller-a. | Produktet dhe ofertat lexohen nga databaza; bestseller-at bazohen në shitje të porosive të dorëzuara. |
-| FR-13 | Administratori mund të caktojë imazhe për produkte dhe oferta; dyqani mund të përdorë gjithashtu asete lokale. | URL-ja ruhet në kolonën përkatëse dhe faqet përdorin imazhin ose placeholder-in kur mungon. |
+| FR-13 | Administratori mund të caktojë imazhe për produkte dhe oferta; dyqani mund të përdorë gjithashtu asete lokale. | Fotografitë e ngarkuara ruhen si asete lokale dhe faqet përdorin imazhin ose placeholder-in kur mungon. |
 | FR-14 | Administratori monitoron hyrjet dhe sesionet e stafit/klientëve, tentativat e hyrjes dhe revokon sesionet. | Pamja ndodhet te seksioni “Hyrjet dhe sesionet” brenda `admin/perdoruesit.php`; vetëm administratori ka qasje. |
 | FR-15 | Paneli dërgon njoftime administrative sipas rolit dhe ruan gjendjen e leximit për përdoruesit. | `me_admin_njoftimet` dhe `me_admin_njoftimet_lexuara` krijohen nga migrimi 005. |
 | FR-16 | Administratori përdor Intelligence Center për analiza, FEFO, simulime, recalls, furnizime dhe audit replay. | Modulet mbështeten në të dhënat ekzistuese dhe tabelat e migrimit 004; simulimet nuk ndryshojnë stokun real. |

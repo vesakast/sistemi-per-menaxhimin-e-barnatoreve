@@ -25,7 +25,7 @@ Këto dokumente përmbledhin projektin dhe mund të shërbejnë si bazë për pr
 - Visual Design Studio në panelin e administratorit: ruajtje drafti, publikim të veçantë dhe parapamje live për ballinën, katalogun dhe detajet e produktit.
 - INTELLIGENCE CENTER vetëm për administratorin: analiza të stokut/shitjeve, FEFO në backend, Digital Twin, recall të loteve, regjistrim furnitorësh/furnizimesh dhe timeline aktivitetesh.
 - Llogari të ndara për klientët, të preferuarat, preferencat me pëlqim dhe sete/oferta të konfiguruara përmes migrimit opsional.
-- Administrimi i imazheve të produkteve dhe ofertave me URL; imazhet/video lokale ruhen në `web-images/`.
+- Administrimi i imazheve të produkteve, seteve/ofertave dhe Visual Design Studio përmes zgjedhjes së skedarëve; imazhet/video lokale ruhen në `web-images/`.
 - API REST për autentikim, produkte, porosi, gjurmim dhe llogari klientësh.
 
 ## Arkitektura dhe lidhja PHP–databazë
@@ -150,11 +150,9 @@ Për shembujt e hyrjes, trupave JSON, përgjigjeve dhe gabimeve shih [Raportin T
 
 ## Fotografitë lokale
 
-Imazhet e parazgjedhura ruhen lokalisht në `web-images/` dhe disa emra skedarësh lidhen me slugu e produktit/ofertës. Ballina përdor katër video lokale `hero-slide-1.mp4` deri `hero-slide-4.mp4`; poshtë hero shfaq edhe galerinë horizontale të fotove `ballina*.jpg`, të renditura sipas numrit me shigjeta majtas/djathtas. Në katalog, produktet renditen sipas datës së shtimit dhe shfaqin etiketën “E re” gjatë 30 ditëve të para, nëse janë aktive dhe të dukshme në web. Asetet lokale nuk versionohen në Git, prandaj duhet kopjuar dosja e tyre në instalimin lokal. Për produktet dhe ofertat, administratori mund të vendosë edhe një URL të plotë HTTP/HTTPS nga paneli; kur mungon imazhi, shfaqet placeholder.
+Imazhet e parazgjedhura ruhen lokalisht në `web-images/` dhe disa emra skedarësh lidhen me slugu e produktit/ofertës. Ballina përdor katër video lokale `hero-slide-1.mp4` deri `hero-slide-4.mp4`; poshtë hero shfaq edhe galerinë horizontale të fotove `ballina*.jpg`, të renditura sipas numrit me shigjeta majtas/djathtas. Në katalog, produktet renditen sipas datës së shtimit dhe shfaqin etiketën “E re” gjatë 30 ditëve të para, nëse janë aktive dhe të dukshme në web. Asetet lokale nuk versionohen në Git, prandaj duhet kopjuar dosja e tyre në instalimin lokal. Në panel, imazhet e produkteve, seteve/ofertave dhe fushat e imazhit në Visual Design Studio zgjidhen me dritaren e skedarëve (File Explorer); pranohen JPG, PNG, WebP dhe AVIF deri në 8 MB. Serveri kontrollon përmbajtjen dhe madhësinë, krijon emër unik dhe i ruan skedarët te `web-images/`. Në Visual Design Studio mund të zgjidhen edhe imazhe lokale ekzistuese. Fushat e videos në Studio nuk ndryshojnë dhe vazhdojnë të përdorin URL-në ose videot lokale.
 
-Në zhvillimin lokal, një skedar i shkarkuar si `web-images/Vitamin A.jpg` mund të jepet në panel si `http://localhost/herbabloom/web-images/Vitamin%20A.jpg`. Kjo adresë punon vetëm në atë instalim lokal. Në host publik duhet zëvendësuar `localhost/herbabloom` me domenin dhe rrugën publike të instalimit (p.sh. `https://domeni.example/web-images/Vitamin%20A.jpg`), ose imazhi nuk do të hapet për vizitorët: në shfletuesin e tyre, `localhost` i referohet pajisjes së tyre, jo serverit të dyqanit.
-
-Skedarët e mediave të instalimit lokal gjenden te `web-images/` dhe përjashtohen nga GitHub; dosja përmban vetëm `.gitkeep` në repository. Manifesti dhe gjendja lokale e skedarëve janë te [IMAGE_ASSETS.md](IMAGE_ASSETS.md). Për përdorimin e tyre në një instalim tjetër, shto vetëm skedarë që ke të drejtë t'i shpërndash.
+Skedarët e mediave të instalimit lokal gjenden te `web-images/` dhe përjashtohen nga GitHub; dosja përmban vetëm `.gitkeep` në repository. Ngarkimet e reja nuk përfshihen në Git dhe duhen kopjuar veçmas në serverin e instalimit. Manifesti dhe gjendja lokale e skedarëve janë te [IMAGE_ASSETS.md](IMAGE_ASSETS.md). Për përdorimin e tyre në një instalim tjetër, shto vetëm skedarë që ke të drejtë t'i shpërndash.
 
 ## Siguria dhe shënime për dorëzim
 

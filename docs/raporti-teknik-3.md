@@ -10,7 +10,7 @@ Projekti përdor PHP të renderuar në server dhe jo një aplikacion SPA. Kjo ë
 ```text
 herbabloom/
 ├── admin/
-│   ├── ofertat.php      Konfigurimi i seteve dhe URL-ve të imazheve të ofertave
+│   ├── ofertat.php      Konfigurimi i seteve dhe ngarkimi i imazheve të ofertave
 │   ├── cilesimet.php    Cilësimet dhe Visual Design Studio për administratorin
 │   ├── perdoruesit.php  Llogaritë e stafit dhe pamja e integruar e hyrjeve/sesioneve
 │   ├── _session_management.php  Përmbledhja dhe historiku i sesioneve/tentativave
@@ -83,11 +83,11 @@ Skema për këto funksione gjendet te `database/schema.sql`; për instalimet ekz
 
 ### Imazhet dhe videot
 
-Skedarët lokalë mbahen te `web-images/`; slug-et e produkteve/ofertave përdoren për hartëzimin e parazgjedhur të imazheve lokale. Paneli lejon ruajtjen e një URL-je HTTP/HTTPS për imazhin e produktit dhe për imazhin e ofertës; `product_image_path()` dhe `offer_image_path()` përdorin URL-në e ruajtur, ndërsa mungesa e një imazhi të vlefshëm shfaq placeholder. Në databazën lokale, dy produkte dhe një ofertë përdorin URL që drejtojnë te skedarë lokalë në `web-images/`; kjo e bën menaxhimin të mundur nga paneli, pa ndryshuar kodin. URL-të me `localhost` janë për përdorim lokal. Manifesti i skedarëve është te `IMAGE_ASSETS.md`.
+Skedarët lokalë mbahen te `web-images/`; slug-et e produkteve/ofertave përdoren për hartëzimin e parazgjedhur të imazheve lokale. Paneli lejon zgjedhjen e fotografive nga kompjuteri për produktet dhe setet/ofertat; formatet JPG, PNG, WebP dhe AVIF pranohen deri në 8 MB, kontrollohen nga serveri dhe ruhen me emër unik. Rrugët relative ruhen në databazë, ndërsa `product_image_path()` dhe `offer_image_path()` i kthejnë në adresa të vlefshme për instalimin aktiv. Visual Design Studio përdor të njëjtin zgjedhës për sfondin, imazhin e Hero dhe posterin; mund të përdorë edhe asetet ekzistuese lokale. Mungesa e një imazhi të vlefshëm shfaq placeholder. Ngarkimet nën `web-images/` përjashtohen nga Git dhe duhen kopjuar veçmas gjatë deployment-it. Manifesti i skedarëve është te `IMAGE_ASSETS.md`.
 
 ### Visual Design Studio
 
-Administratori konfiguron ngjyrat, tipografinë dhe sfondet e dyqanit te cilësimet. Ndryshimet ruhen si draft veçmas nga dizajni i publikuar; parapamja live mund të shfaqë ballinën, katalogun ose detajet e një produkti në përmasa desktop, tablet dhe telefon. Publikimi kërkon konfirmim të veçantë. Konfigurimi publikohet në `me_web_design`; për instalimet ekzistuese kërkohet migrimi `database/migrations/003_visual_design_studio.sql`. Parapamja e draftit lejohet vetëm për administratorin e kyçur.
+Administratori konfiguron ngjyrat, tipografinë dhe sfondet e dyqanit te cilësimet. Imazhet për sfondin, Hero dhe posterin zgjidhen nga kompjuteri ose nga asetet lokale ekzistuese; zgjedhja e skedarit përditëson edhe parapamjen live. Ndryshimet ruhen si draft veçmas nga dizajni i publikuar; parapamja live mund të shfaqë ballinën, katalogun ose detajet e një produkti në përmasa desktop, tablet dhe telefon. Publikimi kërkon konfirmim të veçantë. Konfigurimi publikohet në `me_web_design`; për instalimet ekzistuese kërkohet migrimi `database/migrations/003_visual_design_studio.sql`. Parapamja e draftit lejohet vetëm për administratorin e kyçur.
 
 ## 4. API-ja dhe trajtimi i gjendjeve
 

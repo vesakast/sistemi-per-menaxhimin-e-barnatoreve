@@ -349,6 +349,12 @@ function offer_image_path(array $offer): string
             return $storedImage;
         }
     }
+    if (preg_match('~^web-images/[A-Za-z0-9._-]+$~D', $storedImage)) {
+        $file = substr($storedImage, strlen('web-images/'));
+        if (is_file(dirname(__DIR__) . '/web-images/' . $file)) {
+            return app_url('/web-images/' . rawurlencode($file));
+        }
+    }
 
     $slug = (string) ($offer['slug'] ?? '');
     static $offerImages = [

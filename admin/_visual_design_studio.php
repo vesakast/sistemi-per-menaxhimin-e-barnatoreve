@@ -6,6 +6,32 @@ function hb_design_admin_path_name(string $path): string
     return 'design[' . str_replace('.', '][', $path) . ']';
 }
 
+function hb_design_admin_image_picker(
+    string $path,
+    string $label,
+    string $value,
+    string $uploadField,
+    string $localLabel,
+    array $localImages
+): void {
+    $fileId = 'design-upload-' . str_replace('.', '-', $path);
+    $pickerId = 'design-local-' . str_replace('.', '-', $path);
+    echo '<input type="hidden" name="' . e(hb_design_admin_path_name($path)) . '" value="' . e($value)
+        . '" data-design-value data-design-path="' . e($path) . '">';
+    echo '<div class="field"><label for="' . e($fileId) . '">' . e($label) . '</label>';
+    echo '<input id="' . e($fileId) . '" type="file" name="' . e($uploadField)
+        . '" accept="image/jpeg,image/png,image/webp,image/avif" data-design-upload-path="' . e($path) . '">';
+    echo '<p class="help">JPG, PNG, WebP ose AVIF; maksimumi 8 MB.</p>';
+    echo '<label for="' . e($pickerId) . '">' . e($localLabel) . '</label>';
+    echo '<select id="' . e($pickerId) . '" data-design-media-picker="' . e($path) . '">';
+    echo '<option value="">Zgjidh një fotografi ekzistuese ose bosh</option>';
+    foreach ($localImages as $url => $name) {
+        echo '<option value="' . e($url) . '"' . ($value === $url ? ' selected' : '') . '>'
+            . e($name) . '</option>';
+    }
+    echo '</select></div>';
+}
+
 function hb_design_admin_input(string $path, string $label, mixed $value, string $type = 'text', array $attributes = []): void
 {
     $id = 'design-' . str_replace('.', '-', $path);
@@ -105,7 +131,7 @@ $designDefaultsJson = json_encode(
         </div>
     <?php else: ?>
         <div class="design-workspace">
-            <form method="post" class="design-controls" data-design-form
+            <form method="post" enctype="multipart/form-data" class="design-controls" data-design-form
                 data-initial-config="<?= e($designInitialJson) ?>"
                 data-default-config="<?= e($designDefaultsJson) ?>">
                 <?= csrf_field() ?>
@@ -168,12 +194,7 @@ $designDefaultsJson = json_encode(
                 <fieldset class="design-fieldset" id="design-background">
                     <legend>Sfondi dhe fotografitë</legend>
                     <?php hb_design_admin_input('background.enabled', 'Aktivizo sfondin', $designDraft['background']['enabled'], 'checkbox'); ?>
-                    <?php hb_design_admin_input('background.image', 'URL e fotos së sfondit', $designDraft['background']['image'], 'text', ['maxlength' => 2048, 'placeholder' => 'https://... ose zgjidh skedarin lokal']); ?>
-                    <div class="field"><label for="design-background-local">Fotografi lokale</label>
-                        <select id="design-background-local" data-design-media-picker="background.image"><option value="">Zgjidh imazh lokal</option>
-                            <?php foreach ($designLocalImages as $url => $name): ?><option value="<?= e($url) ?>" <?= $designDraft['background']['image'] === $url ? 'selected' : '' ?>><?= e($name) ?></option><?php endforeach; ?>
-                        </select>
-                    </div>
+                    <?php hb_design_admin_image_picker('background.image', 'Fotografia e sfondit', $designDraft['background']['image'], 'design_background_image', 'Zgjidh nga fotografitë lokale', $designLocalImages); ?>
                     <?php hb_design_admin_select('background.position', 'Pozicioni', $designDraft['background']['position'], array_combine(['center center','center top','center bottom','left center','right center'], ['Qendër','Sipër','Poshtë','Majtas','Djathtas'])); ?>
                     <?php hb_design_admin_select('background.size', 'Madhësia', $designDraft['background']['size'], ['cover' => 'Cover', 'contain' => 'Contain', 'auto' => 'Auto']); ?>
                     <?php hb_design_admin_input('background.opacity', 'Opaciteti i imazhit (%)', $designDraft['background']['opacity'], 'number', ['min' => 0, 'max' => 100, 'step' => 1]); ?>
@@ -231,24 +252,14 @@ $designDefaultsJson = json_encode(
                     <?php hb_design_admin_input('hero.max_height', 'Lartësia maksimale (px)', $designDraft['hero']['max_height'], 'number', ['min' => 300, 'max' => 1100]); ?>
                     <?php hb_design_admin_input('hero.width', 'Gjerësia (%)', $designDraft['hero']['width'], 'number', ['min' => 60, 'max' => 100]); ?>
                     <?php hb_design_admin_input('hero.padding', 'Hapësira e brendshme (px)', $designDraft['hero']['padding'], 'number', ['min' => 8, 'max' => 100]); ?>
-                    <?php hb_design_admin_input('hero.background_image', 'URL e imazhit të Hero', $designDraft['hero']['background_image'], 'text', ['maxlength' => 2048]); ?>
-                    <div class="field"><label for="design-hero-local">Imazh lokal për Hero</label>
-                        <select id="design-hero-local" data-design-media-picker="hero.background_image"><option value="">Zgjidh imazh lokal</option>
-                            <?php foreach ($designLocalImages as $url => $name): ?><option value="<?= e($url) ?>" <?= $designDraft['hero']['background_image'] === $url ? 'selected' : '' ?>><?= e($name) ?></option><?php endforeach; ?>
-                        </select>
-                    </div>
+                    <?php hb_design_admin_image_picker('hero.background_image', 'Fotografia e Hero Section', $designDraft['hero']['background_image'], 'design_hero_image', 'Zgjidh fotografi lokale për Hero', $designLocalImages); ?>
                     <?php hb_design_admin_input('hero.video_url', 'URL e videos (MP4/WebM)', $designDraft['hero']['video_url'], 'text', ['maxlength' => 2048]); ?>
                     <div class="field"><label for="design-hero-video-local">Video lokale</label>
                         <select id="design-hero-video-local" data-design-media-picker="hero.video_url"><option value="">Zgjidh video lokale</option>
                             <?php foreach ($designLocalVideos as $url => $name): ?><option value="<?= e($url) ?>" <?= $designDraft['hero']['video_url'] === $url ? 'selected' : '' ?>><?= e($name) ?></option><?php endforeach; ?>
                         </select>
                     </div>
-                    <?php hb_design_admin_input('hero.poster', 'Poster / foto rezervë', $designDraft['hero']['poster'], 'text', ['maxlength' => 2048]); ?>
-                    <div class="field"><label for="design-hero-poster-local">Poster lokal</label>
-                        <select id="design-hero-poster-local" data-design-media-picker="hero.poster"><option value="">Zgjidh poster lokal</option>
-                            <?php foreach ($designLocalImages as $url => $name): ?><option value="<?= e($url) ?>" <?= $designDraft['hero']['poster'] === $url ? 'selected' : '' ?>><?= e($name) ?></option><?php endforeach; ?>
-                        </select>
-                    </div>
+                    <?php hb_design_admin_image_picker('hero.poster', 'Poster / foto rezervë', $designDraft['hero']['poster'], 'design_hero_poster', 'Zgjidh poster lokal', $designLocalImages); ?>
                     <?php hb_design_admin_input('hero.overlay_color', 'Ngjyra overlay e videos', $designDraft['hero']['overlay_color'], 'color'); ?>
                     <?php hb_design_admin_input('hero.overlay_opacity', 'Transparenca overlay (%)', $designDraft['hero']['overlay_opacity'], 'number', ['min' => 0, 'max' => 100]); ?>
                     <?php hb_design_admin_select('hero.position', 'Pozicioni i medias', $designDraft['hero']['position'], array_combine(['center center','center top','center bottom','left center','right center'], ['Qendër','Sipër','Poshtë','Majtas','Djathtas'])); ?>

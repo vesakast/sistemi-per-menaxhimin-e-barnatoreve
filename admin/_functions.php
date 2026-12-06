@@ -3,6 +3,68 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db.php';
 
+function admin_store_uploaded_image(mixed $file): ?string
+{
+    if ($file === null) {
+        return null;
+    }
+    if (!is_array($file)) {
+        throw new DomainException('Skedari i fotografisë nuk është i vlefshëm.');
+    }
+
+    $uploadError = filter_var($file['error'] ?? UPLOAD_ERR_NO_FILE, FILTER_VALIDATE_INT);
+    if ($uploadError === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+    if ($uploadError !== UPLOAD_ERR_OK) {
+        $message = match ($uploadError) {
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'Fotografia tejkalon madhësinë e lejuar.',
+            UPLOAD_ERR_PARTIAL => 'Ngarkimi i fotografisë nuk përfundoi. Provojeni përsëri.',
+            default => 'Fotografia nuk u ngarkua. Provojeni përsëri.',
+        };
+        throw new DomainException($message);
+    }
+
+    $temporaryPath = $file['tmp_name'] ?? null;
+    if (!is_string($temporaryPath) || !is_uploaded_file($temporaryPath)) {
+        throw new DomainException('Skedari i fotografisë nuk u pranua si ngarkim i vlefshëm.');
+    }
+
+    $fileSize = filesize($temporaryPath);
+    if (!is_int($fileSize) || $fileSize < 1 || $fileSize > 8 * 1024 * 1024) {
+        throw new DomainException('Fotografia duhet të jetë maksimumi 8 MB.');
+    }
+
+    $allowedTypes = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        'image/avif' => 'avif',
+    ];
+    $mimeType = (new finfo(FILEINFO_MIME_TYPE))->file($temporaryPath);
+    $imageInfo = getimagesize($temporaryPath);
+    if (!is_string($mimeType) || !isset($allowedTypes[$mimeType])
+        || $imageInfo === false || ($imageInfo['mime'] ?? '') !== $mimeType) {
+        throw new DomainException('Përdorni fotografi të vlefshme JPG, PNG, WebP ose AVIF.');
+    }
+
+    $width = (int) ($imageInfo[0] ?? 0);
+    $height = (int) ($imageInfo[1] ?? 0);
+    if ($width < 1 || $height < 1 || $width > 12000 || $height > 12000
+        || $width * $height > 40000000) {
+        throw new DomainException('Përmasat e fotografisë janë tepër të mëdha.');
+    }
+
+    $filename = bin2hex(random_bytes(16)) . '.' . $allowedTypes[$mimeType];
+    $destination = dirname(__DIR__) . '/web-images/' . $filename;
+    if (!move_uploaded_file($temporaryPath, $destination)) {
+        error_log('HerbaBloom could not store uploaded image in web-images.');
+        throw new DomainException('Fotografia nuk u ruajt. Kontrolloni dosjen web-images dhe provoni përsëri.');
+    }
+
+    return 'web-images/' . $filename;
+}
+
 function csrf_field(): string
 {
     return '<input type="hidden" name="_csrf_token" value="' . e(csrf_token()) . '">';

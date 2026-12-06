@@ -28,7 +28,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim((string) ($_POST['emri'] ?? ''));
         $slug = strtolower(trim((string) ($_POST['slug'] ?? '')));
         $description = trim((string) ($_POST['pershkrimi'] ?? ''));
-        $image = trim((string) ($_POST['imazhi'] ?? ''));
         $price = filter_var($_POST['cmimi'] ?? null, FILTER_VALIDATE_FLOAT);
         $startDate = trim((string) ($_POST['fillon_me'] ?? ''));
         $endDate = trim((string) ($_POST['mbaron_me'] ?? ''));
@@ -52,15 +51,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($name === '' || mb_strlen($name, 'UTF-8') > 150
             || $description === '' || mb_strlen($description, 'UTF-8') > 2000
             || $price === false || $price < 0
-            || ($image !== '' && (!filter_var($image, FILTER_VALIDATE_URL)
-                || !in_array(strtolower((string) parse_url($image, PHP_URL_SCHEME)), ['http', 'https'], true)))
             || strlen($slug) > 140 || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug)
             || !is_array($productIds) || !is_array($quantities) || count($productIds) < 1
             || count($productIds) > 20 || count($productIds) !== count($quantities)
             || ($startDate !== '' && $startAt === null)
             || ($endDate !== '' && $endAt === null)
             || ($startAt !== null && $endAt !== null && $endAt < $startAt)) {
-            $error = 'Kontrolloni emrin, slug-un, URL-në e imazhit, çmimin, periudhën dhe përbërjen e setit.';
+            $error = 'Kontrolloni emrin, slug-un, fotografinë, çmimin, periudhën dhe përbërjen e setit.';
         } else {
             $items = [];
             foreach ($productIds as $index => $productIdValue) {
@@ -91,6 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (count($products) !== count($items)) {
                         throw new DomainException('Një ose më shumë produkte nuk janë aktive për dyqanin.');
                     }
+                    $image = admin_store_uploaded_image($_FILES['imazhi'] ?? null);
                     $pdo->prepare(
                         'INSERT INTO me_ofertat (slug,emri,pershkrimi,imazhi,cmimi,aktiv,fillon_me,mbaron_me)
                          VALUES (?,?,?,?,?,?,?,?)'
@@ -129,14 +127,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'save_image') {
         $offerId = filter_var($_POST['offer_id'] ?? null, FILTER_VALIDATE_INT);
-        $image = trim((string) ($_POST['imazhi'] ?? ''));
-        if (!$offerId || $offerId < 1 || strlen($image) > 255
-            || ($image !== '' && (!filter_var($image, FILTER_VALIDATE_URL)
-                || !in_array(strtolower((string) parse_url($image, PHP_URL_SCHEME)), ['http', 'https'], true)))) {
-            $error = 'Kontrolloni URL-në e imazhit të ofertës.';
-        } else {
+        try {
+            $image = admin_store_uploaded_image($_FILES['imazhi'] ?? null);
+        } catch (DomainException $exception) {
+            $image = null;
+            $error = $exception->getMessage();
+        }
+        if ($error === '' && (!$offerId || $offerId < 1)) {
+            $error = 'Oferta e zgjedhur nuk është e vlefshme.';
+        } elseif ($error === '' && $image === null && !isset($_POST['hiq_imazhin'])) {
+            $error = 'Zgjidhni një fotografi ose shënoni heqjen e fotografisë aktuale.';
+        } elseif ($error === '') {
             $update = $pdo->prepare('UPDATE me_ofertat SET imazhi=? WHERE id=?');
-            $update->execute([$image ?: null, $offerId]);
+            $update->execute([$image, $offerId]);
             $exists = $pdo->prepare('SELECT 1 FROM me_ofertat WHERE id=?');
             $exists->execute([$offerId]);
             if ($exists->fetchColumn()) {
@@ -185,12 +188,15 @@ render_flash();
 <section class="panel">
     <h2>Krijo set ose ofertë</h2>
     <p>Çmimi i ofertës shënohet vetëm nga administratori. Sistemi e krahason me shumën aktuale të produkteve dhe shfaq çmimin e mëparshëm vetëm kur oferta është realisht më e lirë.</p>
-    <form method="post" class="form-grid">
+    <form method="post" enctype="multipart/form-data" class="form-grid">
         <?= csrf_field() ?><input type="hidden" name="action" value="create">
         <div class="field"><label for="offer-name">Emri</label><input id="offer-name" name="emri" maxlength="150" required></div>
         <div class="field"><label for="offer-slug">Slug</label><input id="offer-slug" name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="140" required></div>
         <div class="field"><label for="offer-price">Çmimi i setit (€)</label><input id="offer-price" name="cmimi" type="number" min="0" step="0.01" required></div>
-        <div class="field"><label for="offer-image">URL e imazhit (opsionale)</label><input id="offer-image" name="imazhi" type="url" maxlength="255"></div>
+        <div class="field"><label for="offer-image">Fotografia e setit (opsionale)</label>
+            <input id="offer-image" name="imazhi" type="file" accept="image/jpeg,image/png,image/webp,image/avif">
+            <p class="help">JPG, PNG, WebP ose AVIF; maksimumi 8 MB.</p>
+        </div>
         <div class="field"><label for="offer-start">Fillon më (opsionale)</label><input id="offer-start" name="fillon_me" type="datetime-local"></div>
         <div class="field"><label for="offer-end">Përfundon më (opsionale)</label><input id="offer-end" name="mbaron_me" type="datetime-local"></div>
         <div class="field" style="grid-column:1/-1"><label for="offer-description">Përshkrimi</label><textarea id="offer-description" name="pershkrimi" maxlength="2000" required></textarea></div>
@@ -219,7 +225,7 @@ render_flash();
             <td><?= e(number_format((float) $offer['cmimi_i_rregullt'], 2)) ?> €</td>
             <td><?= e(number_format((float) $offer['cmimi'], 2)) ?> €</td>
             <td><?= $offer['aktiv'] ? 'Aktiv' : 'Joaktiv' ?></td>
-            <td><form method="post" class="inline-form"><?= csrf_field() ?><input type="hidden" name="action" value="save_image"><input type="hidden" name="offer_id" value="<?= e($offer['id']) ?>"><input type="url" name="imazhi" maxlength="255" value="<?= e($offer['imazhi'] ?? '') ?>" aria-label="<?= e('URL e imazhit për ' . $offer['emri']) ?>"><button class="btn secondary small" type="submit">Ruaj foton</button></form></td>
+            <td><form method="post" enctype="multipart/form-data" class="inline-form"><?= csrf_field() ?><input type="hidden" name="action" value="save_image"><input type="hidden" name="offer_id" value="<?= e($offer['id']) ?>"><input type="file" name="imazhi" accept="image/jpeg,image/png,image/webp,image/avif" aria-label="<?= e('Zgjidh fotografinë për ' . $offer['emri']) ?>"><?php if (!empty($offer['imazhi'])): ?><label><input type="checkbox" name="hiq_imazhin" value="1"> Hiq</label><?php endif; ?><button class="btn secondary small" type="submit">Ruaj foton</button></form></td>
             <td><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="toggle"><input type="hidden" name="offer_id" value="<?= e($offer['id']) ?>"><button class="btn secondary small" type="submit"><?= $offer['aktiv'] ? 'Çaktivizo' : 'Aktivizo' ?></button></form></td>
         </tr><?php endforeach; ?>
     </tbody></table></div><?php endif; ?>

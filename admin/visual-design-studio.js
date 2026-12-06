@@ -9,6 +9,7 @@
     const defaultConfig = JSON.parse(form.dataset.defaultConfig || '{}');
     const actionInput = form.querySelector('[data-design-action]');
     const message = form.querySelector('[data-design-message]');
+    const designPreviewUrls = new Map();
     const publishDialog = document.querySelector('[data-design-publish-dialog]');
     const publishCancel = publishDialog?.querySelector('[data-design-publish-cancel]');
     const publishConfirm = publishDialog?.querySelector('[data-design-publish-confirm]');
@@ -133,6 +134,9 @@
         }
         try {
             const url = new URL(value, window.location.origin);
+            if (!video && url.protocol === 'blob:' && url.origin === window.location.origin) {
+                return url.href;
+            }
             if (!['http:', 'https:'].includes(url.protocol)) {
                 return '';
             }
@@ -245,11 +249,45 @@
     form.querySelectorAll('[data-design-media-picker]').forEach((picker) => {
         picker.addEventListener('change', () => {
             const path = picker.dataset.designMediaPicker;
+            const upload = form.querySelector(`[data-design-upload-path="${path}"]`);
             const input = form.querySelector(`[data-design-path="${path}"][data-design-value]`);
+            if (upload instanceof HTMLInputElement) {
+                upload.value = '';
+            }
+            const previewUrl = designPreviewUrls.get(path);
+            if (previewUrl) {
+                URL.revokeObjectURL(previewUrl);
+                designPreviewUrls.delete(path);
+            }
             if (input instanceof HTMLInputElement) {
                 input.value = picker.value;
                 applyPreview();
             }
+        });
+    });
+
+    form.querySelectorAll('[data-design-upload-path]').forEach((upload) => {
+        upload.addEventListener('change', () => {
+            if (!(upload instanceof HTMLInputElement) || !upload.files?.[0]) {
+                return;
+            }
+            const path = upload.dataset.designUploadPath;
+            const input = form.querySelector(`[data-design-path="${path}"][data-design-value]`);
+            if (!(input instanceof HTMLInputElement)) {
+                return;
+            }
+            const previousUrl = designPreviewUrls.get(path);
+            if (previousUrl) {
+                URL.revokeObjectURL(previousUrl);
+            }
+            const previewUrl = URL.createObjectURL(upload.files[0]);
+            designPreviewUrls.set(path, previewUrl);
+            input.value = previewUrl;
+            const picker = form.querySelector(`[data-design-media-picker="${path}"]`);
+            if (picker instanceof HTMLSelectElement) {
+                picker.value = '';
+            }
+            applyPreview();
         });
     });
 
@@ -321,6 +359,16 @@
     });
 
     function fillForm(config) {
+        for (const upload of form.querySelectorAll('[data-design-upload-path]')) {
+            if (upload instanceof HTMLInputElement) {
+                upload.value = '';
+                const previewUrl = designPreviewUrls.get(upload.dataset.designUploadPath);
+                if (previewUrl) {
+                    URL.revokeObjectURL(previewUrl);
+                    designPreviewUrls.delete(upload.dataset.designUploadPath);
+                }
+            }
+        }
         for (const control of form.querySelectorAll('[data-design-value]')) {
             const value = getValue(config, control.dataset.designPath);
             if (value === undefined) {
