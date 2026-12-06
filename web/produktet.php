@@ -118,7 +118,7 @@ web_header('Produktet');
     </form>
     <p class="help">U gjetën <?= e($total) ?> produkte që përputhen me kërkimin. Disponueshmëria mund të ndryshojë.</p>
 </section>
-<?php if ($products !== []): ?><div id="product-results" class="product-grid catalog-product-grid"><?php foreach ($products as $product) { web_product_card($product, (strtotime((string) $product['data_krijimit']) >= strtotime('-30 days')) ? 'E re' : ''); } ?></div>
+<?php if ($products !== []): ?><div id="product-results" class="product-grid catalog-product-grid" data-reveal><?php foreach ($products as $product) { web_product_card($product, (strtotime((string) $product['data_krijimit']) >= strtotime('-30 days')) ? 'E re' : ''); } ?></div>
 <?php else: ?><div id="product-results" class="empty-state"><i class="bi bi-search" aria-hidden="true"></i><p>Nuk gjetëm produkte me këto kritere. Provo një fjalë tjetër ose pastro filtrat.</p><a class="text-link" href="<?= e(app_url('/web/produktet.php')) ?>">Shfaq të gjitha produktet</a></div><?php endif; ?>
 <?php if ($total > $perPage): ?><nav class="section-heading" aria-label="Faqet">
     <?php if ($page > 1): ?><a class="btn btn-outline-forest" href="<?= e(app_url('/web/produktet.php?' . http_build_query(['q' => $search, 'kategoria' => $categorySlug, 'sort' => $sort, 'page' => $page - 1]))) ?>">← Para</a><?php endif; ?>

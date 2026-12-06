@@ -31,17 +31,6 @@ foreach ($categories as &$category) {
 }
 unset($category);
 
-$featuredQuery = $pdo->query(
-    "SELECT p.id,p.slug,p.emri,p.pershkrimi,p.cmimi,p.imazhi,c.emri AS kategoria,ps.stoku_aktual
-     FROM me_produktet_stoku ps
-     JOIN me_produktet p ON p.id=ps.id
-     LEFT JOIN me_kategorite c ON c.id=p.kategoria_id
-     WHERE p.aktiv=1 AND p.i_dukshem_ne_web=1 AND ps.stoku_aktual>0
-       AND (c.id IS NULL OR c.statusi='Aktiv') AND p.data_krijimit>=DATE_SUB(NOW(),INTERVAL 30 DAY)
-     ORDER BY p.data_krijimit DESC,p.id DESC LIMIT 8"
-);
-$newProducts = $featuredQuery->fetchAll();
-
 $bestSellersQuery = $pdo->query(
     "SELECT p.id,p.slug,p.emri,p.pershkrimi,p.cmimi,p.imazhi,c.emri AS kategoria,ps.stoku_aktual,
             SUM(-sm.sasia) AS units_sold
@@ -80,6 +69,13 @@ $slides = [
         'image' => 'background-image.jpg',
         'video' => 'hero-slide-3.mp4',
     ],
+    [
+        'eyebrow' => 'Kujdes i përditshëm',
+        'title' => 'Gjej frymëzim për rutinën tënde.',
+        'text' => 'Zbulo produkte të përzgjedhura për kujdes dhe mirëqenie.',
+        'image' => 'background-image3.jpg',
+        'video' => 'hero-slide-4.mp4',
+    ],
 ];
 if ($design['hero']['enabled']) {
     $slides[0]['eyebrow'] = $design['hero']['eyebrow'];
@@ -117,6 +113,21 @@ foreach ($slides as &$slide) {
 }
 unset($slide);
 
+$ballinaImages = glob(dirname(__DIR__) . '/web-images/ballina*.jpg') ?: [];
+$ballinaGallery = [];
+foreach ($ballinaImages as $imagePath) {
+    $imageName = basename($imagePath);
+    if (!preg_match('/^ballina(?:\.(\d+)|(\d+)\.)\.jpg$/i', $imageName, $matches)) {
+        continue;
+    }
+
+    $ballinaGallery[] = [
+        'number' => (int) ($matches[1] !== '' ? $matches[1] : $matches[2]),
+        'url' => app_url('/web-images/' . rawurlencode($imageName)),
+    ];
+}
+usort($ballinaGallery, static fn(array $left, array $right): int => $left['number'] <=> $right['number']);
+
 $activeOffers = [];
 if (customer_schema_ready($pdo)) {
     $activeOffers = $pdo->query(
@@ -142,7 +153,7 @@ web_header('Ballina');
             <div class="hero-visual <?= $slide['image_url'] === '' && $slide['video_url'] === '' ? 'has-placeholder' : '' ?>">
                 <?php if ($slide['video_url'] !== ''): ?>
                     <?php if ($slide['image_url'] !== ''): ?><img class="hero-video-poster" src="<?= e($slide['image_url']) ?>" alt="" aria-hidden="true"><?php endif; ?>
-                    <video<?= in_array($slide['video'], ['hero-slide-1.mp4', 'hero-slide-2.mp4', 'hero-slide-3.mp4'], true) ? ' class="hero-video-fill hero-video-slide-' . e((string) ($index + 1)) . '"' : '' ?> muted playsinline preload="metadata"<?= $slide['image_url'] !== '' ? ' poster="' . e($slide['image_url']) . '"' : '' ?> aria-label="Video e produkteve bimore">
+                    <video<?= in_array($slide['video'], ['hero-slide-1.mp4', 'hero-slide-2.mp4', 'hero-slide-3.mp4', 'hero-slide-4.mp4'], true) ? ' class="hero-video-fill hero-video-slide-' . e((string) ($index + 1)) . '"' : '' ?> muted playsinline preload="auto"<?= $slide['image_url'] !== '' ? ' poster="' . e($slide['image_url']) . '"' : '' ?> aria-label="Video e produkteve bimore">
                         <source src="<?= e($slide['video_url']) ?>" type="<?= e($slide['video_type']) ?>">
                     </video>
                 <?php elseif ($slide['image_url'] !== ''): ?>
@@ -166,6 +177,29 @@ web_header('Ballina');
         <button type="button" class="hero-arrow" data-hero-next aria-label="Slide i radhës"><i class="bi bi-arrow-right" aria-hidden="true"></i></button>
     </div>
 </section>
+
+<?php if ($ballinaGallery !== []): ?>
+    <section class="home-gallery store-section" aria-labelledby="home-gallery-title" data-home-gallery>
+        <div class="section-heading home-gallery-heading">
+            <div><p class="eyebrow">Përzgjedhje vizuale</p><h2 id="home-gallery-title">Galeria e ballinës</h2></div>
+            <div class="home-gallery-controls" aria-label="Kontrollet e galerisë">
+                <button type="button" class="home-gallery-arrow" data-gallery-prev aria-label="Lëviz galerinë majtas" disabled>
+                    <span aria-hidden="true">←</span>
+                </button>
+                <button type="button" class="home-gallery-arrow" data-gallery-next aria-label="Lëviz galerinë djathtas" disabled>
+                    <span aria-hidden="true">→</span>
+                </button>
+            </div>
+        </div>
+        <div class="home-gallery-track" data-gallery-track tabindex="0" aria-label="Fotografitë e ballinës">
+            <?php foreach ($ballinaGallery as $image): ?>
+                <figure class="home-gallery-card">
+                    <img src="<?= e($image['url']) ?>" alt="<?= e('Fotografia e ballinës ' . $image['number']) ?>" loading="lazy" decoding="async">
+                </figure>
+            <?php endforeach; ?>
+        </div>
+    </section>
+<?php endif; ?>
 
 <section class="benefit-strip" aria-label="Shërbimet e dyqanit" data-reveal>
     <div><i class="bi bi-cash-coin" aria-hidden="true"></i><span><strong>Pagesë në dorëzim</strong><small>Paguaj kur të mbërrijë porosia</small></span></div>
@@ -196,18 +230,6 @@ web_header('Ballina');
             </a>
         <?php endforeach; ?>
     </div>
-</section>
-
-<section class="store-section" data-reveal>
-    <div class="section-heading">
-        <div><p class="eyebrow">Shtuar së fundmi në katalog</p><h2>Produkte të reja</h2></div>
-        <a class="text-link" href="<?= e(app_url('/web/produktet.php?sort=newest')) ?>">Shiko produktet e fundit <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-    </div>
-    <?php if ($newProducts !== []): ?>
-        <div class="product-grid"><?php foreach ($newProducts as $product) { web_product_card($product, 'E re'); } ?></div>
-    <?php else: ?>
-        <div class="empty-state"><i class="bi bi-flower1" aria-hidden="true"></i><p>Produktet që janë aktualisht në stok do të shfaqen këtu.</p></div>
-    <?php endif; ?>
 </section>
 
 <section class="store-section" data-reveal>

@@ -112,7 +112,27 @@ $designDefaultsJson = json_encode(
                 <input type="hidden" name="action" value="save_design_draft" data-design-action>
                 <input type="hidden" name="<?= e(hb_design_admin_path_name('palette.preset')) ?>" value="<?= e($designDraft['palette']['preset']) ?>" data-design-value data-design-path="palette.preset">
 
-                <fieldset class="design-fieldset">
+                <div class="design-quick-guide" role="note">
+                    <strong>Si ta ndryshosh dizajnin</strong>
+                    <span>1. Zgjidh temën</span><span>2. Ndrysho seksionet</span><span>3. Shiko parapamjen</span><span>4. Ruaj ose publiko</span>
+                </div>
+                <nav class="design-section-nav" aria-label="Seksionet e dizajnit">
+                    <a href="#design-palette">Tema dhe ngjyra</a><a href="#design-background">Sfondi</a>
+                    <a href="#design-typography">Teksti</a><a href="#design-products">Produktet</a>
+                    <a href="#design-hero">Ballina</a><a href="#design-header-footer">Header dhe footer</a>
+                </nav>
+                <div class="design-action-dock">
+                    <div class="design-actions">
+                        <button class="btn btn-outline-forest" type="button" data-design-preview>Shiko parapamjen</button>
+                        <button class="btn btn-forest" type="submit" data-design-submit="draft">Ruaj draftin</button>
+                        <button class="btn btn-forest" type="submit" data-design-submit="publish">Publiko dizajnin</button>
+                        <button class="btn btn-outline-forest" type="button" data-design-reset>Rivendos ndryshimet e paruajtura</button>
+                        <button class="btn btn-outline-forest" type="button" data-design-default>Ngarko dizajnin fillestar</button>
+                    </div>
+                    <p class="help" data-design-message aria-live="polite"></p>
+                </div>
+
+                <fieldset class="design-fieldset" id="design-palette">
                     <legend>Paleta e ngjyrave</legend>
                     <div class="design-preset-list" aria-label="Tema të gatshme">
                         <button type="button" class="btn btn-outline-forest" data-design-preset="yellow" aria-pressed="<?= $designDraft['palette']['preset'] === 'yellow' ? 'true' : 'false' ?>">Golden Meadow</button>
@@ -145,7 +165,7 @@ $designDefaultsJson = json_encode(
                     ?>
                 </fieldset>
 
-                <fieldset class="design-fieldset">
+                <fieldset class="design-fieldset" id="design-background">
                     <legend>Sfondi dhe fotografitë</legend>
                     <?php hb_design_admin_input('background.enabled', 'Aktivizo sfondin', $designDraft['background']['enabled'], 'checkbox'); ?>
                     <?php hb_design_admin_input('background.image', 'URL e fotos së sfondit', $designDraft['background']['image'], 'text', ['maxlength' => 2048, 'placeholder' => 'https://... ose zgjidh skedarin lokal']); ?>
@@ -167,7 +187,7 @@ $designDefaultsJson = json_encode(
                     </div>
                 </fieldset>
 
-                <fieldset class="design-fieldset">
+                <fieldset class="design-fieldset" id="design-typography">
                     <legend>Tipografia</legend>
                     <?php
                     $fontOptions = array_combine(
@@ -190,7 +210,7 @@ $designDefaultsJson = json_encode(
                     ?>
                 </fieldset>
 
-                <fieldset class="design-fieldset">
+                <fieldset class="design-fieldset" id="design-products">
                     <legend>Kartat e produkteve</legend>
                     <?php hb_design_admin_select('cards.size', 'Madhësia e kartës', $designDraft['cards']['size'], ['small' => 'E vogël', 'medium' => 'Mesatare', 'large' => 'E madhe']); ?>
                     <?php hb_design_admin_input('cards.radius', 'Rrumbullakësia (px)', $designDraft['cards']['radius'], 'number', ['min' => 0, 'max' => 40]); ?>
@@ -203,7 +223,7 @@ $designDefaultsJson = json_encode(
                     <?php hb_design_admin_input('cards.columns', 'Kolonat në desktop', $designDraft['cards']['columns'], 'number', ['min' => 2, 'max' => 6]); ?>
                 </fieldset>
 
-                <fieldset class="design-fieldset">
+                <fieldset class="design-fieldset" id="design-hero">
                     <legend>Hero Section</legend>
                     <?php hb_design_admin_input('hero.enabled', 'Shfaq Hero Section', $designDraft['hero']['enabled'], 'checkbox'); ?>
                     <?php hb_design_admin_input('hero.height', 'Lartësia (px)', $designDraft['hero']['height'], 'number', ['min' => 300, 'max' => 900]); ?>
@@ -242,7 +262,7 @@ $designDefaultsJson = json_encode(
                     <?php hb_design_admin_input('hero.button_url', 'Lidhja e butonit', $designDraft['hero']['button_url'], 'text', ['maxlength' => 2048]); ?>
                 </fieldset>
 
-                <fieldset class="design-fieldset">
+                <fieldset class="design-fieldset" id="design-header-footer">
                     <legend>Header dhe footer</legend>
                     <?php hb_design_admin_input('header.opacity', 'Transparenca e header-it (%)', $designDraft['header']['opacity'], 'number', ['min' => 50, 'max' => 100]); ?>
                     <?php hb_design_admin_input('header.height', 'Lartësia e header-it (px)', $designDraft['header']['height'], 'number', ['min' => 54, 'max' => 140]); ?>
@@ -255,14 +275,6 @@ $designDefaultsJson = json_encode(
                     <?php hb_design_admin_input('footer.spacing', 'Hapësira e footer-it (px)', $designDraft['footer']['spacing'], 'number', ['min' => 8, 'max' => 80]); ?>
                 </fieldset>
 
-                <div class="design-actions">
-                    <button class="btn btn-outline-forest" type="button" data-design-preview>Shiko parapamjen</button>
-                    <button class="btn btn-forest" type="submit" data-design-submit="draft">Ruaj draftin</button>
-                    <button class="btn btn-forest" type="submit" data-design-submit="publish">Publiko dizajnin</button>
-                    <button class="btn btn-outline-forest" type="button" data-design-reset>Rivendos ndryshimet e paruajtura</button>
-                    <button class="btn btn-outline-forest" type="button" data-design-default>Ngarko dizajnin fillestar</button>
-                </div>
-                <p class="help" data-design-message aria-live="polite"></p>
             </form>
 
             <dialog class="design-publish-dialog" data-design-publish-dialog aria-labelledby="design-publish-title">

@@ -23,6 +23,11 @@ $stockAlerts = $pdo->query(
      ORDER BY skadenca_me_e_afert IS NULL, skadenca_me_e_afert, stoku_aktual
      LIMIT 10"
 )->fetchAll();
+try {
+    sync_dashboard_stock_notifications($pdo, $stockAlerts);
+} catch (PDOException $exception) {
+    error_log('HerbaBloom stock notifications could not sync: ' . $exception->getMessage());
+}
 $orders = $pdo->query(
     "SELECT id, kodi_gjurmimit, klienti, qyteti, " . ($canViewRevenue ? 'totali, ' : '') . "statusi, data_porosise
      FROM me_porosite_online WHERE statusi NOT IN ('Dorëzuar','Anuluar')
@@ -38,8 +43,8 @@ render_flash();
     <article class="stat-card"><span>Produkte aktive</span><strong><?= e($stats['products']) ?></strong></article>
     <article class="stat-card"><span>Mesazhe të patrajtuara</span><strong><?= e($stats['messages']) ?></strong></article>
 </section>
-<div class="grid-two">
-    <section class="panel">
+<div class="dashboard-sections">
+    <section class="panel" id="stock-alerts">
         <div class="topline"><h2>Stoku & skadencat urgjente</h2><a href="<?= e(app_url('/admin/produkte.php')) ?>">Menaxho stokun</a></div>
         <?php if ($stockAlerts === []): ?><p class="empty">Nuk ka alarme urgjente për momentin.</p>
         <?php else: ?><div class="table-wrap"><table><thead><tr><th>Produkti</th><th>Sasia</th><th>Gjendja</th><th>Skadenca</th></tr></thead><tbody>

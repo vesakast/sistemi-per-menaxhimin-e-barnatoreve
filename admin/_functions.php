@@ -8,7 +8,7 @@ function csrf_field(): string
     return '<input type="hidden" name="_csrf_token" value="' . e(csrf_token()) . '">';
 }
 
-function audit_log(PDO $pdo, string $action): void
+function audit_log(PDO $pdo, string $action, array $context = []): void
 {
     $statement = $pdo->prepare(
         'INSERT INTO me_audit_log (perdorues_id, perdoruesi, veprimi, ip)
@@ -20,11 +20,161 @@ function audit_log(PDO $pdo, string $action): void
         'action' => $action,
         'ip' => $_SERVER['REMOTE_ADDR'] ?? null,
     ]);
+
+    $replay = $pdo->prepare(
+        'INSERT INTO me_activity_replay
+         (user_id, username, action, module, object_type, object_id, before_json, after_json, ip)
+         VALUES (:user_id, :username, :action, :module, :object_type, :object_id, :before_json, :after_json, :ip)'
+    );
+    $replay->execute([
+        'user_id' => $_SESSION['user_id'] ?? null,
+        'username' => substr((string) ($_SESSION['username'] ?? 'system'), 0, 50),
+        'action' => $action,
+        'module' => isset($context['module']) ? substr((string) $context['module'], 0, 50) : 'admin',
+        'object_type' => isset($context['object_type']) ? substr((string) $context['object_type'], 0, 60) : null,
+        'object_id' => isset($context['object_id']) ? (int) $context['object_id'] : null,
+        'before_json' => isset($context['before']) ? json_encode(safe_audit_snapshot($context['before']), JSON_INVALID_UTF8_SUBSTITUTE) : null,
+        'after_json' => isset($context['after']) ? json_encode(safe_audit_snapshot($context['after']), JSON_INVALID_UTF8_SUBSTITUTE) : null,
+        'ip' => $_SERVER['REMOTE_ADDR'] ?? null,
+    ]);
+}
+
+function safe_audit_snapshot(array $snapshot): array
+{
+    $safe = [];
+    foreach (array_slice($snapshot, 0, 50, true) as $key => $value) {
+        $name = strtolower((string) $key);
+        if (preg_match('/password|fjalekalim|otp|token|secret|hash|csrf|credential|email|phone|telefon|address|adresa/i', $name)) {
+            continue;
+        }
+        if (is_array($value)) {
+            $safe[$key] = safe_audit_snapshot($value);
+        } elseif (is_string($value)) {
+            $safe[$key] = function_exists('mb_substr') ? mb_substr($value, 0, 1000, 'UTF-8') : substr($value, 0, 1000);
+        } elseif (is_int($value) || is_float($value) || is_bool($value) || $value === null) {
+            $safe[$key] = $value;
+        }
+    }
+    return $safe;
+}
+
+function insert_admin_notification(PDO $pdo, string $kind, string $title, string $message, string $target = 'te_gjithe', ?string $refType = null, ?int $refId = null): void
+{
+    try {
+        $statement = $pdo->prepare(
+            'INSERT INTO me_admin_njoftimet (lloji,titulli,mesazhi,roli_target,ref_tipi,ref_id)
+             VALUES (?,?,?,?,?,?)'
+        );
+        $statement->execute([$kind, $title, $message, $target, $refType, $refId]);
+    } catch (PDOException $exception) {
+        $mysqlCode = (int) ($exception->errorInfo[1] ?? 0);
+        if ($mysqlCode === 1146) {
+            error_log('HerbaBloom notification table is missing; order processing continues: ' . $exception->getMessage());
+            return;
+        }
+        if ($mysqlCode !== 1054) {
+            throw $exception;
+        }
+        error_log('HerbaBloom notification insert using legacy columns: ' . $exception->getMessage());
+        $legacy = $pdo->prepare(
+            'INSERT INTO me_admin_njoftimet (lloji,titulli,mesazhi) VALUES (?,?,?)'
+        );
+        try {
+            $legacy->execute([$kind, $title, $message]);
+        } catch (PDOException $legacyException) {
+            if ((int) ($legacyException->errorInfo[1] ?? 0) !== 1146) {
+                throw $legacyException;
+            }
+            error_log('HerbaBloom legacy notification table is missing; order processing continues: ' . $legacyException->getMessage());
+        }
+    }
+}
+
+function sync_dashboard_stock_notifications(PDO $pdo, array $stockAlerts): void
+{
+    $activeIds = [];
+    $lastState = $pdo->prepare(
+        'SELECT lloji,mesazhi FROM me_admin_njoftimet
+         WHERE ref_tipi=? AND ref_id=? ORDER BY id DESC LIMIT 1'
+    );
+    $insert = $pdo->prepare(
+        'INSERT INTO me_admin_njoftimet (lloji,titulli,mesazhi,roli_target,ref_tipi,ref_id)
+         VALUES (?,?,?,?,?,?)'
+    );
+    foreach ($stockAlerts as $alert) {
+        $productId = (int) $alert['id'];
+        $activeIds[$productId] = true;
+        $expiry = (string) ($alert['skadenca_me_e_afert'] ?? '');
+        $stockState = (string) $alert['statusi_stokut'];
+        $stateParts = [];
+        if ((int) $alert['stoku_aktual'] <= (int) $alert['stoku_minimal']) {
+            $stateParts[] = $stockState === 'Pa stok' ? 'pa stok' : 'nën minimum';
+        }
+        if ($expiry !== '') {
+            $stateParts[] = 'me skadencë më të afërt më ' . $expiry;
+        }
+        $message = (string) $alert['emri'] . ' është ' . implode(' dhe ', $stateParts) . '.';
+        $lastState->execute(['dashboard_stock', $productId]);
+        $previous = $lastState->fetch();
+        if ($previous && $previous['lloji'] === 'stock' && $previous['mesazhi'] === $message) {
+            continue;
+        }
+        $insert->execute(['stock', 'Kontrollo stokun', $message, 'te_gjithe', 'dashboard_stock', $productId]);
+    }
+
+    $latestAlerts = $pdo->query(
+        "SELECT n.ref_id,n.lloji,n.mesazhi FROM me_admin_njoftimet n
+         INNER JOIN (SELECT ref_id,MAX(id) AS latest_id FROM me_admin_njoftimet
+                     WHERE ref_tipi='dashboard_stock' GROUP BY ref_id) latest ON latest.latest_id=n.id"
+    )->fetchAll();
+    foreach ($latestAlerts as $previous) {
+        $productId = (int) $previous['ref_id'];
+        if ($previous['lloji'] !== 'stock' || isset($activeIds[$productId])) {
+            continue;
+        }
+        $insert->execute([
+            'stock_resolved',
+            'Alarmi i stokut u zgjidh',
+            'Gjendja u përmirësua: ' . (string) $previous['mesazhi'],
+            'te_gjithe',
+            'dashboard_stock',
+            $productId,
+        ]);
+    }
 }
 
 function admin_header(string $title): void
 {
     $pageTitle = e($title);
+    $notificationItems = [];
+    $notificationCount = 0;
+    $notificationsUnavailable = false;
+    $role = (string) ($_SESSION['role'] ?? 'admin');
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    try {
+        if ($userId > 0 && in_array($role, ['admin', 'farmacist', 'kurier'], true)) {
+            $targets = $role === 'admin' ? ['admin', 'te_gjithe'] : [$role, 'te_gjithe'];
+            $notificationQuery = $GLOBALS['pdo']->prepare(
+                'SELECT n.id,n.lloji,n.titulli,n.mesazhi,n.data_krijimit
+                 FROM me_admin_njoftimet n
+                 LEFT JOIN me_admin_njoftimet_lexuara r ON r.njoftim_id=n.id AND r.perdorues_id=?
+                 WHERE n.roli_target IN (?,?) AND (n.perdorues_id IS NULL OR n.perdorues_id=?) AND r.njoftim_id IS NULL
+                 ORDER BY n.id DESC LIMIT 20'
+            );
+            $notificationQuery->execute([$userId, $targets[0], $targets[1], $userId]);
+            $notificationItems = $notificationQuery->fetchAll();
+            $countQuery = $GLOBALS['pdo']->prepare(
+                'SELECT COUNT(*) FROM me_admin_njoftimet n
+                 LEFT JOIN me_admin_njoftimet_lexuara r ON r.njoftim_id=n.id AND r.perdorues_id=?
+                 WHERE n.roli_target IN (?,?) AND (n.perdorues_id IS NULL OR n.perdorues_id=?) AND r.njoftim_id IS NULL'
+            );
+            $countQuery->execute([$userId, $targets[0], $targets[1], $userId]);
+            $notificationCount = (int) $countQuery->fetchColumn();
+        }
+    } catch (PDOException $exception) {
+        $notificationsUnavailable = true;
+        error_log('HerbaBloom notifications unavailable: ' . $exception->getMessage());
+    }
     echo '<!doctype html><html lang="sq"><head><meta charset="utf-8">';
     echo '<meta name="viewport" content="width=device-width, initial-scale=1">';
     echo '<meta name="theme-color" content="#344a38">';
@@ -32,16 +182,53 @@ function admin_header(string $title): void
     echo '<link rel="icon" type="image/svg+xml" href="' . e(app_url('/web-images/herbabloom-favicon.svg')) . '">';
     echo '<link rel="preconnect" href="https://fonts.googleapis.com">';
     echo '<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">';
-    echo '<link rel="stylesheet" href="' . e(app_url('/admin/style.css?v=2')) . '"></head><body>';
+    echo '<link rel="stylesheet" href="' . e(app_url('/admin/style.css?v=16')) . '">';
+    echo '<link rel="stylesheet" href="' . e(app_url('/admin/intelligence.css?v=4')) . '"></head><body>';
     echo '<div class="app-shell">';
     require __DIR__ . '/sidebar.php';
     echo '<main class="main-content"><header class="page-heading"><div><p class="eyebrow">HerbaBloom · Paneli i kontrollit</p>';
-    echo '<h1>' . $pageTitle . '</h1></div><div class="user-chip">' . e($_SESSION['name'] ?? '') . '</div></header>';
+    echo '<h1>' . $pageTitle . '</h1></div><div class="page-heading-actions">';
+    echo '<details class="notification-center"><summary class="notification-trigger" aria-label="Njoftimet">'
+        . '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>';
+    if ($notificationCount > 0) {
+        echo '<span class="notification-count">' . e($notificationCount > 99 ? '99+' : $notificationCount) . '</span>';
+    }
+    echo '</summary><div class="notification-popover"><div class="notification-popover-heading"><div><strong>Njoftimet</strong><small>'
+        . e($notificationCount) . ' të palexuara</small></div></div>';
+    if ($notificationsUnavailable) {
+        echo '<p class="notification-empty">Njoftimet nuk janë të disponueshme. Kontrolloni strukturën e databazës.</p>';
+    } elseif ($notificationItems === []) {
+        echo '<p class="notification-empty">Nuk ka njoftime për momentin.</p>';
+    } else {
+        echo '<ul class="notification-list">';
+        foreach ($notificationItems as $item) {
+            $kind = match ((string) $item['lloji']) {
+                'porosi' => 'Porosi',
+                'mesazh' => 'Mesazh i ri',
+                'stock' => 'Alarm stoku',
+                'stock_resolved' => 'Stoku u përmirësua',
+                'stok' => 'Furnizim',
+                default => 'Njoftim',
+            };
+            echo '<li class="notification-item"><div class="notification-item-content"><div class="notification-item-main">'
+                . '<div class="notification-item-meta"><span class="notification-kind">' . e($kind) . '</span>'
+                . '<time>' . e($item['data_krijimit']) . '</time></div>'
+                . '<strong>' . e($item['titulli']) . '</strong><span>' . e($item['mesazhi']) . '</span>'
+                . '</div><form class="notification-read-form" method="post" action="' . e(app_url('/admin/notification_read.php')) . '">'
+                . csrf_field() . '<input type="hidden" name="notification_id" value="' . e($item['id']) . '">'
+                . '<input type="hidden" name="return_page" value="' . e(basename($_SERVER['SCRIPT_NAME'] ?? 'dashboard.php')) . '">'
+                . '<button type="submit" class="notification-read-button" aria-label="Shëno si të lexuar" title="Shëno si të lexuar">✓</button>'
+                . '</form></div></li>';
+        }
+        echo '</ul>';
+    }
+    echo '</div></details><div class="user-chip">' . e($_SESSION['name'] ?? '') . '</div></div></header>';
 }
 
 function admin_footer(): void
 {
-    echo '</main></div><script src="' . e(app_url('/admin/admin-motion.js')) . '" defer></script></body></html>';
+    echo '</main></div><script src="' . e(app_url('/public/custom-dialog.js?v=' . filemtime(dirname(__DIR__) . '/public/custom-dialog.js'))) . '" defer></script>';
+    echo '<script src="' . e(app_url('/admin/admin-motion.js')) . '" defer></script></body></html>';
 }
 
 function flash_message(string $message, string $type = 'success'): void

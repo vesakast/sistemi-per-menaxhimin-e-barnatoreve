@@ -93,3 +93,5 @@ try {
     http_response_code(503);
     exit('Shërbimi nuk është i disponueshëm. Kontrolloni konfigurimin e databazës.');
 }
+
+require_once __DIR__ . '/session_tracking.php';

@@ -186,6 +186,7 @@ function current_customer(PDO $pdo): ?array
     }
     if (isset($_SESSION['customer_last_activity'])
         && time() - (int) $_SESSION['customer_last_activity'] > 1800) {
+          session_tracking_end($pdo, 'timeout');
         unset($_SESSION['customer_id'], $_SESSION['customer_last_activity']);
         return null;
     }
@@ -195,9 +196,15 @@ function current_customer(PDO $pdo): ?array
     $query->execute([$customerId]);
     $customer = $query->fetch();
     if (!$customer) {
+          session_tracking_end($pdo, 'timeout');
         unset($_SESSION['customer_id'], $_SESSION['customer_last_activity']);
         return null;
     }
+      if (!session_tracking_touch($pdo, 'customer', (int) $customer['id'], $customer['emri'], 'Klient')) {
+          unset($_SESSION['customer_id'], $_SESSION['customer_last_activity']);
+          session_regenerate_id(true);
+          return null;
+      }
     $_SESSION['customer_last_activity'] = time();
     return $customer;
 }
@@ -485,6 +492,7 @@ function web_footer(): void
     </footer>
     <div class="store-toast" role="status" aria-live="polite"></div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="<?= e(app_url('/public/custom-dialog.js?v=' . filemtime(dirname(__DIR__) . '/public/custom-dialog.js'))) ?>" defer></script>
     <script src="<?= e(app_url('/web/store.js?v=' . filemtime(__DIR__ . '/store.js'))) ?>" defer></script>
     </body>
     </html>

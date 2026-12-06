@@ -84,7 +84,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach ($lineItems as $productId => $quantity) {
                 reserve_stock($pdo, (int) $productId, (int) $quantity, $orderId, $current_user_id);
             }
-            audit_log($pdo, "Regjistroi porosinë manuale {$trackingCode}");
+            $pdo->prepare(
+                "INSERT INTO me_admin_njoftimet (lloji,titulli,mesazhi,roli_target,ref_tipi,ref_id)
+                 VALUES ('porosi','Porosi e re manuale',?,'te_gjithe','porosi',?)"
+            )->execute(["U regjistrua porosia {$trackingCode}.", $orderId]);
+            audit_log($pdo, "Regjistroi porosinë manuale {$trackingCode}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'after'=>['status'=>'Në pritje','items'=>count($lineItems),'source'=>'manual']]);
             $pdo->commit();
             flash_message("Porosia u regjistrua. Kodi i gjurmimit: {$trackingCode}");
             redirect('/admin/shitjet.php');
@@ -111,7 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare(
                 'INSERT INTO me_porosi_statuset (porosia_id, statusi, nga_user_id, shenim) VALUES (?, ?, ?, ?)'
             )->execute([$orderId, $orderStatus, $current_user_id, 'U caktua kurieri']);
-            audit_log($pdo, "Caktoi kurierin #{$courierId} në porosinë #{$orderId}");
+            audit_log($pdo, "Caktoi kurierin #{$courierId} në porosinë #{$orderId}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'after'=>['status'=>$orderStatus,'courier_id'=>$courierId]]);
             $pdo->commit();
             flash_message('Kurieri u caktua.');
             redirect('/admin/shitjet.php');
@@ -158,7 +162,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare(
                 'INSERT INTO me_porosi_statuset (porosia_id, statusi, nga_user_id, shenim) VALUES (?, ?, ?, ?)'
             )->execute([$orderId, $newStatus, $current_user_id, $newStatus === 'Anuluar' ? substr($reason, 0, 255) : null]);
-            audit_log($pdo, "Ndryshoi porosinë #{$orderId} nga {$currentStatus} në {$newStatus}");
+            $pdo->prepare(
+                "INSERT INTO me_admin_njoftimet (lloji,titulli,mesazhi,roli_target,ref_tipi,ref_id)
+                 VALUES ('porosi','U përditësua statusi i porosisë',?,'te_gjithe','porosi',?)"
+            )->execute(["Porosia #{$orderId}: {$currentStatus} → {$newStatus}.", $orderId]);
+            audit_log($pdo, "Ndryshoi porosinë #{$orderId} nga {$currentStatus} në {$newStatus}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'before'=>['status'=>$currentStatus],'after'=>['status'=>$newStatus]]);
             $pdo->commit();
             flash_message('Statusi i porosisë u përditësua.');
             redirect('/admin/shitjet.php');

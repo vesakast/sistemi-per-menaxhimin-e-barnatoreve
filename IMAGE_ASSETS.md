@@ -21,6 +21,8 @@ Ky manifest regjistron skedarët që përdoren në instalimin lokal; dosja `web-
 | `hero-slide-1.mp4` | Videoja e slide-it të parë | Ekziston |
 | `hero-slide-2.mp4` | Videoja e slide-it të dytë | Ekziston |
 | `hero-slide-3.mp4` | Videoja e slide-it të tretë | Ekziston |
+| `hero-slide-4.mp4` | Videoja e slide-it të katërt | Ekziston |
+| `ballina.1.jpg`–`ballina.11.jpg`, `ballina12..jpg`, `ballina.13.jpg`–`ballina.17.jpg` | 17 kartat e galerisë horizontale poshtë hero-s, të renditura numerikisht | Ekzistojnë |
 
 Slugu i kategorisë `cajra-bimore` ruhet siç është; vetëm emri i skedarit përdor formën e kërkuar `qajra-bimore.jpg`.
 

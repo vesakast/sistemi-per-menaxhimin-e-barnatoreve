@@ -60,6 +60,7 @@
     const announcementBar = document.querySelector('.announcement-bar');
     const announcementTrack = announcementBar?.querySelector('.announcement-track');
     const announcementItem = announcementTrack?.querySelector(':scope > span');
+    const reducedMotionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     if (
         announcementBar instanceof HTMLElement
@@ -69,17 +70,27 @@
         const fillAnnouncementLoop = () => {
             announcementTrack.querySelectorAll('[data-announcement-copy]').forEach((copy) => copy.remove());
 
+            // In reduced-motion mode CSS hides cloned items and stretches the track to 100%.
+            // Do not try to fill an animated loop in that layout: scrollWidth cannot grow,
+            // which would otherwise leave this loop running forever and freeze the page.
+            if (reducedMotionPreference.matches) {
+                return;
+            }
+
             const itemWidth = announcementItem.getBoundingClientRect().width;
             if (itemWidth <= 0) {
                 return;
             }
 
             announcementTrack.style.setProperty('--announcement-offset', `-${itemWidth}px`);
-            while (announcementTrack.scrollWidth < announcementBar.clientWidth + itemWidth) {
+            const requiredWidth = announcementBar.clientWidth + itemWidth;
+            let copyCount = 0;
+            while (announcementTrack.scrollWidth < requiredWidth && copyCount < 12) {
                 const copy = announcementItem.cloneNode(true);
                 copy.setAttribute('aria-hidden', 'true');
                 copy.dataset.announcementCopy = 'true';
                 announcementTrack.append(copy);
+                copyCount += 1;
             }
         };
 
@@ -91,6 +102,7 @@
         } else {
             window.addEventListener('resize', fillAnnouncementLoop);
         }
+        reducedMotionPreference.addEventListener('change', fillAnnouncementLoop);
     }
 
     document.addEventListener('submit', (event) => {
@@ -142,183 +154,158 @@
 
     const slides = [...document.querySelectorAll('[data-hero-slide]')];
     const dots = [...document.querySelectorAll('[data-hero-dot]')];
+    let activeHeroSlide = 0;
+
+    const setHeroPosterVisible = (video, visible) => {
+        video.classList.toggle('is-playing', !visible);
+        const poster = video.closest('.hero-visual')?.querySelector('.hero-video-poster');
+        if (poster instanceof HTMLImageElement) {
+            poster.hidden = !visible;
+        }
+    };
+
+    const playHeroVideo = (video) => {
+        video.play().catch((error) => {
+            if (error.name === 'AbortError') {
+                return;
+            }
+
+            setHeroPosterVisible(video, true);
+            console.error('HerbaBloom hero video playback failed.', error);
+        });
+    };
+
+    slides.forEach((slide) => {
+        const video = slide.querySelector('video');
+        if (!video) {
+            return;
+        }
+
+        video.addEventListener('playing', () => {
+            if (slide === slides[activeHeroSlide]) {
+                setHeroPosterVisible(video, false);
+            }
+        });
+        video.addEventListener('error', () => {
+            setHeroPosterVisible(video, true);
+            console.error('HerbaBloom hero video failed to load.', video.error);
+        });
+    });
 
     if (slides.length > 1) {
-        let active = 0;
-        let fallbackTimer;
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-        const stopFallbackTimer = () => {
-            window.clearTimeout(fallbackTimer);
-        };
-
-        const scheduleFallbackAdvance = (slideIndex) => {
-            stopFallbackTimer();
-            if (reducedMotion.matches || slideIndex !== active) {
-                return;
-            }
-
-            fallbackTimer = window.setTimeout(() => {
-                if (slideIndex === active) {
-                    showSlide(slideIndex + 1);
+        const playActiveSlide = () => {
+            slides.forEach((slide, index) => {
+                const video = slide.querySelector('video');
+                if (!video) {
+                    return;
                 }
-            }, 20000);
+
+                if (index === activeHeroSlide) {
+                    playHeroVideo(video);
+                } else {
+                    video.pause();
+                    setHeroPosterVisible(video, true);
+                }
+            });
         };
 
-        const playActiveVideo = (video, restart) => {
-            if (!(video instanceof HTMLVideoElement)) {
-                return;
-            }
-            showVideoPoster(video);
-            if (restart) {
-                video.currentTime = 0;
-            }
-
-            const playback = video.play();
-
-            if (playback) {
-                playback.catch((error) => {
-                    if (error.name === 'AbortError') {
-                        return;
-                    }
-
-                    showVideoPoster(video);
-                    console.error('HerbaBloom hero video playback failed.', error);
-                    const slideIndex = slides.findIndex((slide) => slide.contains(video));
-                    scheduleFallbackAdvance(slideIndex);
-                });
-            }
-        };
-
-        const showVideoPoster = (video) => {
-            video.classList.remove('is-playing');
-            const poster = video.closest('.hero-visual')?.querySelector('.hero-video-poster');
-            if (poster instanceof HTMLImageElement) {
-                poster.hidden = false;
-            }
-        };
-
-        const showVideoFrame = (video) => {
-            const poster = video.closest('.hero-visual')?.querySelector('.hero-video-poster');
-            if (poster instanceof HTMLImageElement) {
-                poster.hidden = true;
-            }
-            video.classList.add('is-playing');
-        };
-
-        const showSlide = (next, restartVideo = true) => {
+        const showSlide = (next) => {
             const nextIndex = (next + slides.length) % slides.length;
 
-            if (nextIndex === active) {
+            if (nextIndex === activeHeroSlide) {
                 return;
             }
 
-            stopFallbackTimer();
-            const previousVideo = slides[active].querySelector('video');
-            previousVideo?.pause();
+            const previousVideo = slides[activeHeroSlide].querySelector('video');
             if (previousVideo) {
-                showVideoPoster(previousVideo);
+                previousVideo.pause();
+                setHeroPosterVisible(previousVideo, true);
             }
-            active = nextIndex;
+            activeHeroSlide = nextIndex;
 
             slides.forEach((slide, index) => {
-                const isActive = index === active;
+                const isActive = index === activeHeroSlide;
                 slide.classList.toggle('is-active', isActive);
                 slide.setAttribute('aria-hidden', String(!isActive));
             });
 
             dots.forEach((dot, index) => {
-                const isActive = index === active;
+                const isActive = index === activeHeroSlide;
                 dot.classList.toggle('is-active', isActive);
                 dot.setAttribute('aria-current', String(isActive));
             });
 
-            const activeVideo = slides[active].querySelector('video');
-
-            if (activeVideo) {
-                playActiveVideo(activeVideo, restartVideo);
-            } else if (!reducedMotion.matches) {
-                scheduleFallbackAdvance(active);
-            }
+            playActiveSlide();
         };
 
-        slides.forEach((slide, index) => {
-            const video = slide.querySelector('video');
-
-            if (!video) {
-                return;
-            }
-
-            showVideoPoster(video);
-            video.addEventListener('playing', () => {
-                if (index === active) {
-                    stopFallbackTimer();
-                }
-                showVideoFrame(video);
-            });
-            video.addEventListener('error', () => {
-                showVideoPoster(video);
-                scheduleFallbackAdvance(index);
-            });
-            video.addEventListener('ended', () => {
-                if (index === active) {
-                    if (reducedMotion.matches) {
-                        playActiveVideo(video, true);
-                    } else {
-                        showSlide(active + 1);
-                    }
+        slides.forEach((slide) => {
+            slide.querySelector('video')?.addEventListener('ended', () => {
+                if (slide === slides[activeHeroSlide]) {
+                    showSlide(activeHeroSlide + 1);
                 }
             });
         });
 
-        playActiveVideo(slides[active].querySelector('video'), false);
+        playActiveSlide();
 
         document.querySelector('[data-hero-prev]')?.addEventListener('click', () => {
-            showSlide(active - 1);
+            showSlide(activeHeroSlide - 1);
         });
 
         document.querySelector('[data-hero-next]')?.addEventListener('click', () => {
-            showSlide(active + 1);
+            showSlide(activeHeroSlide + 1);
         });
 
         dots.forEach((dot) => dot.addEventListener('click', () => {
             showSlide(Number(dot.dataset.heroDot));
         }));
 
-        reducedMotion.addEventListener('change', () => {
-            const activeVideo = slides[active].querySelector('video');
-
-            if (!activeVideo) {
-                return;
-            }
-
-            if (reducedMotion.matches) {
-                stopFallbackTimer();
-            } else {
-                playActiveVideo(activeVideo, false);
-            }
-        });
+    } else {
+        const video = slides[0]?.querySelector('video');
+        if (video) {
+            playHeroVideo(video);
+        }
     }
 
-    const revealTargets = document.querySelectorAll('[data-reveal]');
+    const homeGallery = document.querySelector('[data-home-gallery]');
+    const galleryTrack = homeGallery?.querySelector('[data-gallery-track]');
+    const galleryPrevious = homeGallery?.querySelector('[data-gallery-prev]');
+    const galleryNext = homeGallery?.querySelector('[data-gallery-next]');
 
     if (
-        'IntersectionObserver' in window
-        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        galleryTrack instanceof HTMLElement
+        && galleryPrevious instanceof HTMLButtonElement
+        && galleryNext instanceof HTMLButtonElement
     ) {
-        const observer = new IntersectionObserver((entries, currentObserver) => {
-            entries.forEach((entry) => {
-                if (entry.isIntersecting) {
-                    entry.target.classList.add('is-visible');
-                    currentObserver.unobserve(entry.target);
-                }
-            });
-        }, { threshold: 0.12 });
+        const updateGalleryControls = () => {
+            const maxScroll = galleryTrack.scrollWidth - galleryTrack.clientWidth;
+            galleryPrevious.disabled = galleryTrack.scrollLeft <= 5;
+            galleryNext.disabled = maxScroll <= 1 || maxScroll - galleryTrack.scrollLeft <= 5;
+        };
 
-        revealTargets.forEach((target) => observer.observe(target));
-    } else {
-        revealTargets.forEach((target) => target.classList.add('is-visible'));
+        const moveGallery = (direction) => {
+            galleryTrack.scrollBy({
+                left: direction * Math.max(galleryTrack.clientWidth * 0.8, 240),
+                behavior: reducedMotionPreference.matches ? 'auto' : 'smooth',
+            });
+        };
+
+        galleryPrevious.addEventListener('click', () => moveGallery(-1));
+        galleryNext.addEventListener('click', () => moveGallery(1));
+        galleryTrack.addEventListener('scroll', updateGalleryControls, { passive: true });
+
+        if ('ResizeObserver' in window) {
+            const galleryObserver = new ResizeObserver(updateGalleryControls);
+            galleryObserver.observe(galleryTrack);
+        } else {
+            window.addEventListener('resize', updateGalleryControls);
+        }
+
+        updateGalleryControls();
     }
+
+    const allRevealTargets = Array.from(document.querySelectorAll('[data-reveal]'));
+    allRevealTargets.forEach((target) => target.classList.add('is-visible'));
 
     const toast = document.querySelector('.store-toast');
     const params = new URLSearchParams(window.location.search);
@@ -872,32 +859,8 @@
                             if (imageUrl) {
                                 video.poster = imageUrl;
                             }
+                            video.pause();
                             video.hidden = false;
-                            video.classList.remove('is-playing');
-                            if (!video.dataset.previewFallbackHandlers) {
-                                video.dataset.previewFallbackHandlers = 'true';
-                                video.addEventListener('playing', () => {
-                                    const posterImage = video.closest('.hero-visual')?.querySelector('.hero-video-poster');
-                                    if (posterImage instanceof HTMLImageElement) {
-                                        posterImage.hidden = true;
-                                    }
-                                    video.classList.add('is-playing');
-                                });
-                                video.addEventListener('error', () => {
-                                    video.classList.remove('is-playing');
-                                    video.hidden = true;
-                                    const posterImage = video.closest('.hero-visual')?.querySelector('.hero-video-poster');
-                                    if (posterImage instanceof HTMLImageElement) {
-                                        posterImage.hidden = false;
-                                    }
-                                });
-                            }
-                            video.play().catch((error) => {
-                                if (error.name !== 'AbortError' && error.name !== 'NotAllowedError') {
-                                    console.error('HerbaBloom preview video playback failed.', error);
-                                }
-                                video.classList.remove('is-playing');
-                            });
                         } else {
                             video.pause();
                             video.hidden = true;

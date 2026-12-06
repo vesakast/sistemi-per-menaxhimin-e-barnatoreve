@@ -59,6 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } elseif ($action === 'logout') {
+        session_tracking_end($pdo, 'logout');
         unset($_SESSION['customer_id'], $_SESSION['customer_last_activity']);
         session_regenerate_id(true);
         $_SESSION['_store_notice'] = 'Dole nga llogaria.';
@@ -122,6 +123,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     session_regenerate_id(true);
                     $_SESSION['customer_id'] = $customerId;
                     $_SESSION['customer_last_activity'] = time();
+                    session_tracking_open($pdo, 'customer', $customerId, $name, 'Klient');
                     redirect('/web/llogaria.php?pas=porosite');
                 } catch (PDOException $exception) {
                     if ($pdo->inTransaction()) {
@@ -165,6 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     session_regenerate_id(true);
                     $_SESSION['customer_id'] = (int) $found['id'];
                     $_SESSION['customer_last_activity'] = time();
+                    session_tracking_open($pdo, 'customer', (int) $found['id'], (string) $found['emri'], 'Klient');
                     $returnTo = (string) ($_SESSION['_favorite_return_to'] ?? '');
                     unset($_SESSION['_favorite_return_to']);
                     if ($returnTo !== '') {

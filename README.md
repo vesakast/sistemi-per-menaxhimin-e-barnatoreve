@@ -2,15 +2,16 @@
 
 HerbaBloom është aplikacion PHP për administrimin e një barnatoreje bimore dhe shitjen online. Projekti përfshin panelin e stafit, dyqanin publik dhe një API REST në JSON. Aplikacioni përdor skemën MySQL me prefiksin `me_`; PHP komunikon me MySQL përmes PDO.
 
-> `database/schema.sql` përmban strukturën e tabelave dhe pamjes së stokut; nuk përmban rreshta porosish, produktesh, llogarish, fjalëkalimesh apo kredencialesh. Seed-et `001_herbabloom_bundles.sql` dhe `002_herbabloom_bundles.sql` krijojnë gjashtë sete vetëm kur produktet përbërëse ekzistojnë në katalog. README-ja nuk e zëvendëson prezantimin teknik dhe demonstrimin praktik të kërkuar në udhëzues.
+> `database/schema.sql` përmban skemën bazë të tabelave dhe pamjes së stokut; migrimet 004–005 shtojnë veçmas tabelat e Intelligence Center dhe njoftimeve administrative. Skema nuk përmban rreshta porosish, produktesh, llogarish, fjalëkalimesh apo kredencialesh. Seed-et `001_herbabloom_bundles.sql` dhe `002_herbabloom_bundles.sql` krijojnë gjashtë sete vetëm kur produktet përbërëse ekzistojnë në katalog. README-ja nuk e zëvendëson prezantimin teknik dhe demonstrimin praktik të kërkuar në udhëzues.
 
 ## Raportet teknike
 
 - [Raporti Teknik 1 – Analiza, kërkesat dhe dizajni teknik](docs/raporti-teknik-1.md)
 - [Raporti Teknik 2 – Databaza, backend-i dhe API](docs/raporti-teknik-2.md)
 - [Raporti Teknik 3 – Frontend-i, integrimi dhe progresi funksional](docs/raporti-teknik-3.md)
+- [Raporti Teknik 4 – Testimi, siguria, deployment dhe versioni final](docs/raporti-teknik-4.md)
 
-Këto dokumente përmbledhin projektin dhe mund të shërbejnë si bazë për prezantimet. Funksionet e panelit dhe të dyqanit i kam testuar manualisht. Demonstrimi live me profesorin është planifikuar të bëhet gjatë prezantimit; ende nuk është zhvilluar. Provat me pamje ekrani do të përgatiten dhe dorëzohen në dokument Word. Projekti paraqitet në GitHub si detyrë; nuk kërkohet hosting publik ose URL me domain.
+Këto dokumente përmbledhin projektin dhe mund të shërbejnë si bazë për prezantimet. Funksionet e panelit dhe të dyqanit i kam testuar manualisht. Demonstrimi live me profesorin është planifikuar të bëhet gjatë prezantimit; ende nuk është zhvilluar. Raporti Teknik 4 përmbledh rastet dhe rezultatet e testimit; udhëzuesi kërkon evidencë konkrete dhe demonstrim praktik, jo domosdoshmërisht pamje ekrani. Projekti paraqitet në GitHub si detyrë dhe ekzekutohet lokalisht sipas udhëzimeve të README-së; nëse deployment-i publik nuk është i mundur, udhëzuesi kërkon mënyrë të riprodhueshme ekzekutimi.
 
 ## Funksionalitetet kryesore
 
@@ -19,8 +20,10 @@ Këto dokumente përmbledhin projektin dhe mund të shërbejnë si bazë për pr
 - Role të stafit: administrator, farmacist dhe kurier.
 - Kyçje e stafit me fjalëkalim dhe verifikim OTP me email.
 - Menaxhimi i mesazheve të klientëve, cilësimeve të dyqanit dhe raporteve financiare sipas lejeve.
+- Menaxhimi i stafit me pamje të integruar për sesionet, hyrjet e fundit dhe njoftimet administrative.
 - Dyqan responsive me ridizajn të storefront-it, kategori, kërkim live, bestseller-a, shportë, oferta dhe gjurmim porosie.
 - Visual Design Studio në panelin e administratorit: ruajtje drafti, publikim të veçantë dhe parapamje live për ballinën, katalogun dhe detajet e produktit.
+- INTELLIGENCE CENTER vetëm për administratorin: analiza të stokut/shitjeve, FEFO në backend, Digital Twin, recall të loteve, regjistrim furnitorësh/furnizimesh dhe timeline aktivitetesh.
 - Llogari të ndara për klientët, të preferuarat, preferencat me pëlqim dhe sete/oferta të konfiguruara përmes migrimit opsional.
 - Administrimi i imazheve të produkteve dhe ofertave me URL; imazhet/video lokale ruhen në `web-images/`.
 - API REST për autentikim, produkte, porosi, gjurmim dhe llogari klientësh.
@@ -60,14 +63,17 @@ Për të kontrolluar sintaksën e skedarëve JavaScript pas ndryshimeve, ekzekut
 
 ```text
 herbabloom/
-├── admin/       Paneli i stafit, RBAC, inventari dhe porositë
+├── admin/       Paneli i stafit, RBAC, inventari, porositë dhe Intelligence Center
 ├── api/         Rutimi i API-së REST dhe konfigurimi Apache
 ├── database/    Skema SQL, migrimet për databazat ekzistuese dhe seed-et
-├── docs/        Dokumentet për Raportet Teknike 1–3
+├── docs/        Raportet teknike dhe udhëzuesit e moduleve
+├── public/      JavaScript për dialogët e përbashkët të dyqanit
+├── scripts/     Vegla CLI për konfigurimin fillestar
 ├── web/         Dyqani publik dhe rrjedhat e klientit
 ├── web-images/  Imazhet dhe videot e përdorura nga dyqani
 ├── IMAGE_ASSETS.md  Manifesti dhe prejardhja e aseteve vizuale
 ├── db.php       Lidhja PDO, sesioni dhe ndihmësit e sigurisë
+├── session_tracking.php  Regjistrimi dhe ndjekja e sesioneve
 ├── package.json Skriptet npm për kontrollimin e JavaScript-it
 ├── composer.json
 └── composer.lock
@@ -78,8 +84,8 @@ herbabloom/
 1. Klono repository-n në dosjen e web-it të Laragon-it dhe ndiz Apache/MySQL.
 2. Krijo databazën `herbabloom_db` dhe importo `database/schema.sql` përmes HeidiSQL ose klientit MySQL. Skema krijon tabelat dhe pamjen; nuk fshin objekte ekzistuese dhe nuk fut porosi, produkte ose klientë. **Përdor databazë të re/bosh; mos importo mbi databazë me të dhëna që dëshiron t’i ruash.**
 3. Importo ose krijo produktet reale në katalog, pastaj ekzekuto sipas radhës `database/seeds/001_herbabloom_bundles.sql` dhe `database/seeds/002_herbabloom_bundles.sql`. Skriptet krijojnë gjithsej gjashtë sete nga slugs ekzistues dhe llogarisin çmimet si shuma e çmimeve aktuale të përbërësve; nuk sajojnë ulje.
-4. Për një databazë ekzistuese të krijuar para llogarive/ofertave, bëj backup dhe kontrollo gjendjen e skemës para migrimit. Nëse mungojnë tabelat e klientëve/ofertave dhe kolona `klient_id`, ekzekuto një herë `database/migrations/001_customers_and_offers.sql`; pastaj ekzekuto një herë `database/migrations/002_offer_images.sql` për kolonën `me_ofertat.imazhi`. Nëse migrimi 001 është aplikuar më herët, mos e përsërit: mjafton 002 nëse kolona `imazhi` mungon. Për Visual Design Studio, ekzekuto një herë edhe `database/migrations/003_visual_design_studio.sql` pasi migrimet e nevojshme të mëparshme të jenë aplikuar. Nëse migrimet përkatëse janë aplikuar, mos i përsërit. Seed-et e seteve janë hapa të veçantë dhe duhen kontrolluar kundrejt produkteve ekzistuese para ekzekutimit.
-5. Ekzekuto `composer install` për varësitë PHP.
+4. Për një databazë ekzistuese, krijo backup dhe krahaso tabelat/kolonat para migrimit. Për instalime të reja, `schema.sql` krijon tabelat bazë, klientët/ofertat, dizajnin vizual dhe `me_user_sessions`, por nuk përfshin tabelat e migrimeve 004 dhe 005. Pas importimit të skemës, ekzekuto migrimet 004 dhe 005 për Intelligence Center dhe njoftimet administrative; migrimin 006 përdore vetëm në databazat ekzistuese ku mungon `me_user_sessions`. Për databazat ekzistuese, përdor migrimet 001–003 vetëm kur mungojnë strukturat e tyre përkatëse. Ekzekuto `004_intelligence_center.sql` vetëm pasi të verifikosh tabelat e reja dhe pamjen `me_produktet_stoku`; ai shton recalls, simulime, furnitorë, furnizime e activity replay dhe zëvendëson pamjen që të përjashtojë lotet e bllokuara. `005_admin_notifications.sql` shton tabelat e njoftimeve të stafit. Migrimet 004–006 nuk krijojnë të dhëna fillestare biznesi. Mos i ekzekuto mbi databazë aktive pa backup; pas migrimit kontrollo strukturat dhe sasitë e batch-eve. Mos importo `schema.sql` mbi databazën aktive.
+5. Ekzekuto `composer install` për varësitë PHP. Për shkarkimin e paketave PHP CLI duhet të ketë aktivizuar extension-in `zip` ose të ketë `unzip`/7-Zip të disponueshëm. Në Laragon kontrollo `php -m`; nëse mungon `zip`, aktivizo `extension=zip` në `php.ini` të PHP CLI-së dhe rihap terminalin.
 6. Konfiguro variablat e mjedisit për procesin PHP:
 
    - `DB_HOST` (parazgjedhja lokale: `127.0.0.1`)
@@ -87,13 +93,32 @@ herbabloom/
    - `DB_USER` dhe `DB_PASSWORD`
    - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`
 
-7. Hape dyqanin te `/web/index.php`, panelin te `/admin/login.php` ose API-në te `/api/`.
+7. Pasi ta krijosh administratorin fillestar sipas udhëzimeve më poshtë, hape dyqanin te `/web/index.php`, panelin te `/admin/login.php` ose API-në te `/api/`.
+
+Për një instalim të ri pa llogari stafi, krijo administratorin fillestar nga terminali me `php .\scripts\create_initial_admin.php`. Komanda refuzon të vazhdojë nëse ekziston qoftë edhe një llogari stafi, cakton email-in e dhënë si destinacion OTP dhe kërkon ndryshimin e fjalëkalimit në hyrjen e parë. Para ekzekutimit, vendos përkohësisht fjalëkalimin në variablën `HERBABLOOM_INITIAL_ADMIN_PASSWORD`; në PowerShell mund ta marrësh pa e shfaqur në ekran kështu:
+
+```powershell
+$securePassword = Read-Host "Fjalëkalimi fillestar" -AsSecureString
+$env:HERBABLOOM_INITIAL_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new("", $securePassword).Password
+try {
+    php .\scripts\create_initial_admin.php
+} finally {
+    Remove-Item Env:\HERBABLOOM_INITIAL_ADMIN_PASSWORD
+    $securePassword.Dispose()
+}
+```
+
+Vendosi paraprakisht `DB_*` që komanda të lidhet me databazën e re/bosh, jo me databazë që përmban llogari ekzistuese. Për hyrje reale duhet gjithashtu të konfigurohen `SMTP_*`; pa to, kodi OTP nuk mund të dërgohet.
 
 Në Laragon, adresat tipike janë `http://herbabloom.test/web/`, `http://herbabloom.test/admin/login.php` dhe `http://herbabloom.test/api/products`. Mund të përdoret edhe `http://localhost/herbabloom/...`, në varësi të konfigurimit lokal.
 
-Pas importimit, konfigurimi i dyqanit në `me_cilesimet` dhe të paktën një llogari aktive administratori duhet të krijohen veçmas në mënyrë të sigurt. Skema që dorëzohet nuk krijon llogari fillestare apo fjalëkalim. OTP-ja kërkon `otp_email` të konfiguruar dhe SMTP funksional.
+Pas importimit, konfigurimi tjetër i dyqanit në `me_cilesimet` mund të plotësohet nga paneli. Skema që dorëzohet nuk krijon llogari fillestare apo fjalëkalim. OTP-ja kërkon `otp_email` të konfiguruar dhe SMTP funksional.
 
 `db.php` ka vlera parazgjedhëse për zhvillim lokal (`root` pa fjalëkalim). Në server ose në GitHub mos vendos kredenciale në kod: cakto variablat e mjedisit dhe përdor përdorues MySQL me privilegje minimale. Mos publiko `SMTP_PASSWORD`, fjalëkalime, kode OTP, të dhëna klientësh ose kopje të databazës.
+
+## INTELLIGENCE CENTER
+
+Përdorimi, formulat, kufizimet dhe procedura e migrimit janë përshkruar te [Udhëzuesi i Intelligence Center](docs/intelligence-center.md). Modulet përdorin vetëm të dhënat ekzistuese dhe të regjistruara; nuk pretendojnë AI. Furnitorët/furnizimet historike nuk mund të nxirren nga struktura e mëparshme, prandaj paneli fillon pa histori furnizimesh dhe metrikat shfaqin mungesën e të dhënave.
 
 ## API REST
 
@@ -125,17 +150,23 @@ Për shembujt e hyrjes, trupave JSON, përgjigjeve dhe gabimeve shih [Raportin T
 
 ## Fotografitë lokale
 
-Imazhet e parazgjedhura ruhen lokalisht në `web-images/` dhe disa emra skedarësh lidhen me slugu e produktit/ofertës. Për produktet dhe ofertat, administratori mund të vendosë edhe një URL të plotë HTTP/HTTPS nga paneli; kur mungon imazhi, shfaqet placeholder.
+Imazhet e parazgjedhura ruhen lokalisht në `web-images/` dhe disa emra skedarësh lidhen me slugu e produktit/ofertës. Ballina përdor katër video lokale `hero-slide-1.mp4` deri `hero-slide-4.mp4`; poshtë hero shfaq edhe galerinë horizontale të fotove `ballina*.jpg`, të renditura sipas numrit me shigjeta majtas/djathtas. Në katalog, produktet renditen sipas datës së shtimit dhe shfaqin etiketën “E re” gjatë 30 ditëve të para, nëse janë aktive dhe të dukshme në web. Asetet lokale nuk versionohen në Git, prandaj duhet kopjuar dosja e tyre në instalimin lokal. Për produktet dhe ofertat, administratori mund të vendosë edhe një URL të plotë HTTP/HTTPS nga paneli; kur mungon imazhi, shfaqet placeholder.
 
 Në zhvillimin lokal, një skedar i shkarkuar si `web-images/Vitamin A.jpg` mund të jepet në panel si `http://localhost/herbabloom/web-images/Vitamin%20A.jpg`. Kjo adresë punon vetëm në atë instalim lokal. Në host publik duhet zëvendësuar `localhost/herbabloom` me domenin dhe rrugën publike të instalimit (p.sh. `https://domeni.example/web-images/Vitamin%20A.jpg`), ose imazhi nuk do të hapet për vizitorët: në shfletuesin e tyre, `localhost` i referohet pajisjes së tyre, jo serverit të dyqanit.
 
-Imazhet dhe videot e instalimit lokal gjenden te `web-images/`; për momentin ato nuk përfshihen në GitHub. Manifesti dhe gjendja lokale e skedarëve janë te [IMAGE_ASSETS.md](IMAGE_ASSETS.md). Për përdorimin e tyre në një instalim tjetër, shto vetëm skedarë që ke të drejtë t'i shpërndash.
+Skedarët e mediave të instalimit lokal gjenden te `web-images/` dhe përjashtohen nga GitHub; dosja përmban vetëm `.gitkeep` në repository. Manifesti dhe gjendja lokale e skedarëve janë te [IMAGE_ASSETS.md](IMAGE_ASSETS.md). Për përdorimin e tyre në një instalim tjetër, shto vetëm skedarë që ke të drejtë t'i shpërndash.
 
 ## Siguria dhe shënime për dorëzim
+
+### Hyrjet dhe sesionet e përdoruesve
+
+Pamja e sesioneve dhe hyrjeve është integruar te `admin/perdoruesit.php`, nën menaxhimin e llogarive; nuk ka më lidhje të veçantë në sidebar. URL-ja e vjetër `admin/sesionet.php` ridrejton te ky seksion. Shfaqen sesionet e stafit dhe klientëve, hyrjet e fundit dhe tentativat e dështuara. Sesioni shënohet aktiv kur ka aktivitet brenda 5 minutave; skadon pas 30 minutash pa kërkesë. Administratori mund ta revokojë një sesion dhe përdoruesi del në kërkesën e ardhshme.
+
+Për databazat ekzistuese, ekzekuto në HeidiSQL migrimin [006_user_sessions.sql](database/migrations/006_user_sessions.sql) një herë, brenda databazës `herbabloom_db`. Skema e plotë për instalime të reja e përfshin po ashtu tabelën `me_user_sessions`. Ruhet vetëm SHA-256 i ID-së së sesionit, bashkë me IP-në dhe agjentin e shfletuesit; cookie ose ID e papërpunuar e sesionit nuk ruhen. Hyrjet e mëparshme që s'kanë rresht sesioni regjistrohen kur përdoruesi hap faqen tjetër pas përditësimit.
 
 - Query-t e databazës përdorin PDO dhe parametrizim; daljet HTML kodohen për mbrojtje nga XSS.
 - Paneli kontrollon rolin në backend; veprimet e shkrimit mbrohen me CSRF. API-ja përdor të njëjtat rregulla për sesionin/rolet dhe kërkon CSRF për shkrimet e autentikuara.
 - Fjalëkalimet hash-ohen; hyrja e stafit kërkon OTP. Të ardhurat dhe shumat në pamjet e stafit/API-në e stafit shfaqen vetëm për administratorin; gjurmimi publik kthen përmbledhjen e porosisë për klientin.
-- `composer.lock` versionohet. Dosja `vendor/` aktualisht është e pranishme edhe në Git; zakonisht mjafton të dorëzohen manifestet Composer dhe varësitë të instalohen me `composer install`.
-- `database/schema.sql` përmban strukturën lokale të tabelave `me_` dhe pamjen e stokut; nuk përmban porositë, katalogun privat, llogari, fjalëkalime apo kredenciale. Setet fillestare krijohen veçmas me skriptin e seed-it pas importimit të katalogut.
+- `composer.lock` versionohet, ndërsa `vendor/` përjashtohet nga Git; instalo varësitë me `composer install`.
+- `database/schema.sql` përmban strukturën bazë të tabelave `me_` dhe pamjen e stokut, por jo tabelat e Intelligence Center dhe njoftimeve administrative që krijohen nga migrimet 004–005. Skema nuk përmban porosi, katalog privat, llogari, fjalëkalime apo kredenciale. Setet fillestare krijohen veçmas me skriptet e seed-it pas importimit të katalogut.
 - Commit-et në GitHub nuk duhen paraqitur si regjistrim i plotë i çdo faze të zhvillimit. Dokumentet e publikuara përshkruajnë veçoritë sipas implementimit aktual; demonstrimi praktik mbetet i domosdoshëm.

@@ -205,7 +205,7 @@ render_flash();
             </div>
             <button type="button" class="btn secondary small" id="add-offer-product">Shto produkt tjetër</button>
         </fieldset>
-        <label class="offer-active"><input type="checkbox" name="aktiv" value="1"> Publikoje pasi të ruhet</label>
+        <label class="offer-active"><input type="checkbox" name="aktiv" value="1"><span>Publikoje pasi të ruhet</span></label>
         <button class="btn" type="submit">Ruaj setin</button>
     </form>
 </section>

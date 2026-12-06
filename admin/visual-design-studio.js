@@ -201,9 +201,16 @@
     form.querySelector('[data-design-preview]')?.addEventListener('click', applyPreview);
     form.querySelector('[data-design-reset]')?.addEventListener('click', () => fillForm(initialConfig));
     form.querySelector('[data-design-default]')?.addEventListener('click', () => {
-        if (window.confirm('Ngarko dizajnin fillestar në formular? Dizajni publik nuk do të ndryshojë pa publikim.')) {
-            fillForm(defaultConfig);
-        }
+        window.HerbaBloomDialog?.confirm({
+            title: 'Ngarko dizajnin fillestar',
+            message: 'Dizajni fillestar do të ngarkohet në formular. Dizajni publik nuk do të ndryshojë pa publikim.',
+            confirmLabel: 'Po, ngarko',
+            cancelLabel: 'Anulo',
+            type: 'warning',
+            danger: false,
+        }).then((confirmed) => {
+            if (confirmed) fillForm(defaultConfig);
+        });
     });
 
     form.querySelectorAll('[data-design-preset]').forEach((button) => {

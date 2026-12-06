@@ -12,12 +12,16 @@ herbabloom/
 ├── admin/
 │   ├── ofertat.php      Konfigurimi i seteve dhe URL-ve të imazheve të ofertave
 │   ├── cilesimet.php    Cilësimet dhe Visual Design Studio për administratorin
+│   ├── perdoruesit.php  Llogaritë e stafit dhe pamja e integruar e hyrjeve/sesioneve
+│   ├── _session_management.php  Përmbledhja dhe historiku i sesioneve/tentativave
+│   ├── sesionet.php     Ridrejtim i URL-së së vjetër te seksioni i përdoruesve
+│   ├── notifications.php  Njoftimet administrative të stafit
 │   ├── _visual_design_studio.php  Kontrollet dhe parapamja e studios së dizajnit
 │   └── visual-design-studio.js    Përditësimi i parapamjes dhe formularit
 ├── web/
 │   ├── _functions.php   Header/footer, karta produktesh, CSRF, sesion, shportë
 │   ├── _design.php      Konfigurimi, validimi dhe CSS-ja e dizajnit të publikuar
-│   ├── index.php        Ballina, kategori reale, produkte të reja/bestseller
+│   ├── index.php        Ballina, galeria e imazheve, kategori dhe bestseller
 │   ├── produktet.php    Katalogu, filtrat dhe sugjerimet e kërkimit
 │   ├── shporta.php      Gjendja e shportës dhe sasitë
 │   ├── checkout.php     Validimi dhe krijimi transaksional i porosisë
@@ -27,11 +31,17 @@ herbabloom/
 │   ├── oferta.php       Setet që janë konfiguruar në databazë
 │   ├── rreth-nesh.php   Histori orientuese dhe shënim për pretendimet
 │   ├── style.css        Dizajni responsive dhe gjendjet e komponentëve
-│   └── store.js         Carousel, animacione, njoftime dhe kërkim live
+│   └── store.js         Kontrollet e karuselit, ndërrimi automatik i videove dhe kërkimi live
 └── web-images/          Imazhet dhe videot lokale të storefront-it
 ```
 
-`_functions.php` shërben si shtresa e përbashkët e paraqitjes dhe logjikës së sesionit. Gjendja e shportës së vizitorit ruhet në sesion, ndërsa katalogu, çmimet dhe stoku lexohen nga MySQL. API-ja përdor të njëjtat rregulla për identitetin e klientit dhe të njëjtën logjikë të stokut që përdorin porositë.
+Ballina (`web/index.php`) ka katër slide me videot `hero-slide-1.mp4`–`hero-slide-4.mp4`. Videoja aktive kalon te slide-i pasues kur mbaron; shigjetat dhe pikat lejojnë ndërrim manual. Poshtë videos hero paraqitet galeria e imazheve `ballina*.jpg` si karta në shirit horizontal, të renditura sipas numrit dhe të lëvizshme me shigjeta majtas/djathtas ose scroll me prekje. Skedarët e mediave ruhen lokalisht në `web-images/` dhe përjashtohen nga Git, prandaj duhet të jenë të pranishëm në instalimin ku hapet dyqani.
+
+Në katalogun `web/produktet.php`, produktet renditen sipas datës së shtimit dhe marrin etiketën “E re” për 30 ditët e para, kur janë aktive dhe të dukshme në web.
+
+`web/_functions.php` shërben si shtresa e përbashkët e paraqitjes dhe logjikës së sesionit. Gjendja e shportës së vizitorit ruhet në sesion, ndërsa katalogu, çmimet dhe stoku lexohen nga MySQL. API-ja përdor të njëjtat rregulla për identitetin e klientit dhe të njëjtën logjikë të stokut që përdorin porositë.
+
+Në sidebar, lidhja “Përdoruesit” hap menaxhimin e llogarive dhe seksionin e sesioneve/hyrjeve në të njëjtën faqe. Administratori sheh hyrjet e fundit dhe tentativat e stafit/klientëve, si dhe mund të mbyllë sesionet e tjera. Njoftimet administrative kanë faqen e tyre `admin/notifications.php`; qasja kontrollohet sipas rolit.
 
 ## 2. Rrjedha kryesore: kërkimi dhe porosia online
 
@@ -155,8 +165,14 @@ Për prezantimin mund të tregohet kodi i kërkimit në `web/store.js`, query i 
 
 ## 6. Përfunduar dhe hapat deri në beta
 
-**Përfunduar në këtë fazë:** ridizajni responsive, kategori nga databaza, kërkim AJAX në API, shportë me çmime/stok të rillogaritur në server, checkout transaksional, gjurmim, bestseller nga shitjet reale, API dhe UI për klientët, favorites/pëlqimet dhe administrim bazë i seteve. Funksionet në panel dhe në web i kam testuar manualisht. Demonstrimi live me profesorin është planifikuar për prezantimin dhe ende nuk është bërë.
+**Përfunduar në këtë fazë:** ridizajni responsive, kategori nga databaza, kërkim AJAX në API, shportë me çmime/stok të rillogaritur në server, checkout transaksional, gjurmim, bestseller nga shitjet reale, API dhe UI për klientët, favorites/pëlqimet, administrim bazë i seteve dhe INTELLIGENCE CENTER për administratorin.
 
-**Punë e mbetur për prezantimin/dorëzimin:** përgatit provat me pamje ekrani dhe dorëzoji në dokument Word; zhvillo demonstrimin live me profesorin gjatë prezantimit; konfirmo tekstet dhe pretendimet për biznesin. Asetet vizuale janë për përdorim lokal; për publikimin e tyre në GitHub duhen përdorur vetëm skedarë që ke të drejtë t'i shpërndash. Nuk është planifikuar publikim i aplikacionit në domain; URL-të `localhost` janë për përdorim lokal.
+INTELLIGENCE CENTER shfaqet si një hyrje në sidebar; faqja `admin/intelligence.php` lidh gjashtë modulet: Smart Pharmacy Intelligence (shitjet e dorëzuara, mesatarja 30-ditore, ditët e pritshme të stokut, rimbushja dhe lotet që skadojnë); FEFO Smart Picking (parapamje e ndarjes dhe përjashtim i loteve të skaduara/recall në rezervimin real); Pharmacy Digital Twin (skenarë të ruajtur për përdoruesin pa ndryshuar shitjet ose stokun); Product Recall & Batch Traceability (bllokim/lirim, shitje neto dhe lëvizjet sipas batch-it); Supplier Intelligence (regjistrim dhe pranim transaksional, metrika vetëm nga furnizimet e regjistruara); Pharmacy Activity Replay (timeline, filtra dhe snapshot-e të kufizuara për të mos ruajtur sekrete apo të dhëna kontakti).
 
-Raportet 1–3 dhe ndryshimet e ridizajnit publikohen me këtë version; raporti 4 nuk përfshihet në këtë publikim. Udhëzuesi kërkon evidencë testimi, kontrolle sigurie/konfigurimi, si dhe demonstrimin praktik. Funksionet në panel dhe web i kam testuar manualisht; demonstrimi live me profesorin do të zhvillohet në prezantim, ndërsa provat me pamje ekrani do të dorëzohen në dokument Word. Nuk kërkohet URL publike apo hosting, sepse demonstrimi i aplikacionit do të bëhet lokalisht.
+Tabelat dhe migrimi shtesë përshkruhen në [Raportin Teknik 2](raporti-teknik-2.md) dhe formulat/procedurat në [Udhëzuesin e Intelligence Center](intelligence-center.md). Më 24 nëntor 2026, 37 skedarët PHP të aplikacionit kaluan `php -l`, JavaScript-i kaloi `npm run check:js`, faqet e reja u renderuan vetëm-lexim me sesion prove dhe aktiviteti testues i auditimit u kthye mbrapsht brenda transaksionit. Nuk u dërguan formularë që do të ndryshonin të dhëna reale gjatë këtij kontrolli teknik. Veçmas nga ky kontroll vetëm-lexim, testimin manual funksional të panelit dhe dyqanit e kam kryer vetë; demonstrimi live me profesorin mbetet i planifikuar.
+
+Funksionet ekzistuese në panel dhe në web i kam testuar manualisht. Demonstrimi live me profesorin është planifikuar për prezantimin dhe ende nuk është bërë.
+
+**Punë e mbetur për prezantimin/dorëzimin:** zhvillo demonstrimin live me profesorin gjatë prezantimit dhe konfirmo tekstet e pretendimet për biznesin. Udhëzuesi kërkon demonstrim praktik dhe evidencë konkrete të testimit; pamjet e ekranit nuk janë kërkesë e veçantë dhe nuk e zëvendësojnë demonstrimin. Asetet vizuale janë për përdorim lokal; për publikimin e tyre në GitHub duhen përdorur vetëm skedarë që ke të drejtë t'i shpërndash. Aplikacioni ekzekutohet lokalisht dhe udhëzimet e README-së përshkruajnë këtë mënyrë; nëse deployment-i publik nuk është i mundur, udhëzuesi kërkon ekzekutim të riprodhueshëm.
+
+Raportet 1–4 dhe ndryshimet e ridizajnit janë të pranishme në repository. Udhëzuesi kërkon evidencë testimi, kontrolle sigurie/konfigurimi dhe demonstrim praktik. Funksionet në panel dhe web i kam testuar manualisht; demonstrimi live me profesorin do të zhvillohet në prezantim. Raporti Teknik 4 përmbledh rastet dhe rezultatet e testimit; regjistri hap pas hapi i disa testeve manuale mbetet për t'u plotësuar. Aplikacioni aktualisht ekzekutohet lokalisht; nëse deployment-i publik nuk është i mundur, udhëzuesi kërkon udhëzime të qarta e të riprodhueshme për ekzekutim.

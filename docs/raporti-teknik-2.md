@@ -29,7 +29,7 @@ Në mungesë stoku ose gabim gjatë ruajtjes, transaksioni anulohet. Anulimi kë
 
 ### Entitetet dhe kufizimet kryesore
 
-Skema aktuale përfshin tabelat bazë të stafit, produkteve, stokut dhe porosive (`me_audit_log`, `me_cilesimet`, `me_kategorite`, `me_login_tentativa`, `me_mesazhet`, `me_njoftimet`, `me_njoftimet_lexuara`, `me_otp_kodet`, `me_perdoruesit`, `me_porosi_items`, `me_porosi_statuset`, `me_porosite_online`, `me_produktet`, `me_stoku_batch`, `me_stoku_levizjet`), tabelat e llogarive/ofertave (`me_klientet`, `me_klient_favorites`, `me_klient_preferencat`, `me_klient_login_tentativa`, `me_ofertat`, `me_oferta_items`), tabelën `me_web_design` dhe pamjen `me_produktet_stoku`. `me_porosite_online` ka edhe kolonën opsionale `klient_id`, që lidh porosinë me llogarinë e klientit.
+Skema `database/schema.sql` përfshin tabelat bazë të stafit, produkteve, stokut dhe porosive (`me_audit_log`, `me_cilesimet`, `me_kategorite`, `me_login_tentativa`, `me_mesazhet`, `me_njoftimet`, `me_njoftimet_lexuara`, `me_otp_kodet`, `me_perdoruesit`, `me_porosi_items`, `me_porosi_statuset`, `me_porosite_online`, `me_produktet`, `me_stoku_batch`, `me_stoku_levizjet`), tabelat e llogarive/ofertave (`me_klientet`, `me_klient_favorites`, `me_klient_preferencat`, `me_klient_login_tentativa`, `me_ofertat`, `me_oferta_items`), si dhe `me_web_design`, `me_user_sessions` dhe pamjen `me_produktet_stoku`. `me_porosite_online` ka kolonën opsionale `klient_id`, që lidh porosinë me llogarinë e klientit.
 
 Lidhjet kryesore të deklaruara janë:
 
@@ -47,6 +47,20 @@ Skema vendos unikësi për `sku`, `slug`, `username`, `kodi_gjurmimit` dhe çift
 > `database/schema.sql` është DDL për instalim të ri: përmban tabelat dhe pamjen, përfshirë kolonën e imazhit për produktet dhe ofertat, por jo rreshta me produkte, porosi, llogari apo kredenciale. Nuk krijon llogari fillestare apo konfigurimin e dyqanit. Për databazat ekzistuese, migrimi `001_customers_and_offers.sql` shton veçoritë e klientëve/ofertave dhe `klient_id` te porositë; migrimi `002_offer_images.sql` shton `me_ofertat.imazhi` kur mungon. Në instalimet ku të dy migrimet janë aplikuar, nuk duhen ekzekutuar përsëri. Skriptet te `database/seeds/` janë të dhëna fillestare për sete dhe varen nga produktet përkatëse në katalog.
 
 Tabela `me_web_design` ruan një konfigurim JSON për draftin dhe një për dizajnin e publikuar, bashkë me përdoruesit dhe kohët e fundit të ruajtjes/publikimit. Për instalimet ekzistuese, `003_visual_design_studio.sql` e krijon këtë tabelë pas migrimeve të nevojshme të mëparshme; ekzekutoje vetëm nëse mungon.
+
+Skema për instalim të ri nuk përfshin tabelat e migrimeve 004 dhe 005: `004_intelligence_center.sql` krijon gjashtë tabelat e Intelligence Center dhe ndryshon pamjen e stokut që të përjashtojë batch-et me recall aktiv; `005_admin_notifications.sql` krijon `me_admin_njoftimet` dhe `me_admin_njoftimet_lexuara`. Tabela `me_user_sessions` përfshihet në skemën bazë; migrimi `006_user_sessions.sql` shërben për databazat ekzistuese ku mungon. Në instalimet e reja, apliko migrimet 004 dhe 005 pas skemës. Në instalimet ekzistuese, kontrollo çdo tabelë/pamje para migrimit dhe apliko vetëm strukturat që mungojnë, pas backup-it. Migrimet nuk përmbajnë të dhëna historike për Intelligence Center.
+
+### Intelligence Center dhe migrimi 004
+
+Pas kontrollit të databazës ekzistuese u konfirmua se nuk kishte struktura për recalls, skenarë simulimi, furnitorë, furnizime ose timeline të detajuar. Prandaj `database/migrations/004_intelligence_center.sql` shton tabelat InnoDB `me_batch_recalls`, `me_simulation_scenarios`, `me_suppliers`, `me_supply_orders`, `me_supply_order_items` dhe `me_activity_replay`, me indekse dhe foreign keys drejt produkteve, përdoruesve, batch-eve dhe furnizimeve. Skema lejon vetëm një recall aktiv për batch.
+
+Migrimi zëvendëson pamjen `me_produktet_stoku`, e cila tani përjashton batch-et me recall aktiv. Rezervimi FEFO në PHP i përjashton po ashtu; ai vazhdon të përdorë transaksionet e porosive ekzistuese, të mos shesë lote të skaduara dhe të regjistrojë lëvizjen për batch-in e përdorur. Pranimi i furnizimit krijon ose shton batch dhe lëvizje `shtim` në një transaksion. Drafti i furnizimit nuk prek stokun. Migrimi 004 është shtesë ndaj `schema.sql`, prandaj duhet aplikuar edhe në instalim të ri që do t'i përdorë këto module.
+
+Migrimi `005_admin_notifications.sql` shton njoftimet për stafin dhe gjendjen e leximit. Migrimi `006_user_sessions.sql` krijon tabelën e sesioneve vetëm në instalimet ekzistuese ku ajo mungon; `schema.sql` e përfshin tashmë për instalim të ri. Pamja e hyrjeve/sesioneve të administratorit është integruar te `admin/perdoruesit.php`; `admin/sesionet.php` është vetëm ridrejtim për URL-të e vjetra.
+
+Para ekzekutimit të migrimit në databazën lokale `herbabloom_db` u krijua backup i plotë: `database/backups/herbabloom_db_before_intelligence_20261124_221751.sql` (dosja përjashtohet nga Git). Migrimi u ekzekutua më 24 nëntor 2026 pas kontrollit të tabelave ekzistuese. Numrat e lexuar pas migrimit ishin: 102 produkte, 100 batch-e, 48 lëvizje, 10 porosi, 25 artikuj porosish dhe 137 hyrje auditimi; nuk u ndryshuan rreshtat ekzistues të biznesit. Tabelat e reja nisën bosh. Nuk u sajuan furnitorë apo furnizime historike, sepse databaza e mëparshme nuk i kishte këto të dhëna.
+
+Detajet e moduleve, formulat e raporteve, filtrat e auditimit dhe procedura e verifikimit janë te [Udhëzuesi i Intelligence Center](intelligence-center.md).
 
 ## 2. Backend-i dhe API REST
 
@@ -145,7 +159,7 @@ Në ambientin lokal Laragon janë verifikuar përmes HTTP:
 - Kontrolli i qasjes së farmacistit: vlerat financiare mungojnë në porositë API dhe kolonat e totalit nuk shfaqen në porositë aktive/historike.
 - Më 5 nëntor 2026 u kontrolluan përsëri 28 skedarë PHP të aplikacionit me `php -l`; kontrolli i MySQL lokal (8.4.3) konfirmoi kolonat `me_ofertat.imazhi` dhe `me_porosite_online.klient_id`. U kontrolluan me HTTP faqet e produkteve, ofertave dhe bestseller-ave (`200`), si dhe gjenerimi i URL-së së ruajtur të imazhit në ballinë. Databaza ekzistuese dhe kolonat e nevojshme për funksionet e shtuara janë në rregull; nuk kërkohet importim apo verifikim në databazë tjetër për këtë dorëzim.
 
-Kërkesat GET të listuara u përsëritën në Laragon dhe nuk krijuan porosi apo llogari. Funksionet e panelit dhe të dyqanit i kam testuar manualisht. Demonstrimi live me profesorin do të bëhet gjatë prezantimit dhe provat me pamje ekrani do të përgatiten e dorëzohen në dokument Word. Këto prova nuk janë përfshirë ende në këtë raport. Nuk kërkohet hosting publik ose URL me domain për dorëzimin e projektit.
+Kërkesat GET të listuara u përsëritën në Laragon dhe nuk krijuan porosi apo llogari. Funksionet e panelit dhe të dyqanit i kam testuar manualisht. Demonstrimi live me profesorin do të bëhet gjatë prezantimit. Udhëzuesi kërkon evidencë konkrete të testimit dhe demonstrim real; pamjet e ekranit nuk janë kërkesë e veçantë dhe nuk e zëvendësojnë demonstrimin. Aplikacioni aktualisht ekzekutohet lokalisht; për instalim të riprodhueshëm ndiqen udhëzimet e README-së.
 
 ## 4. Çështje teknike dhe mënyra e zgjidhjes
 

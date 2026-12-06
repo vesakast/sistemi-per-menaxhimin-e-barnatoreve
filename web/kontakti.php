@@ -26,6 +26,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'INSERT INTO me_mesazhet (emri, email, subjekti, mesazhi) VALUES (?, ?, ?, ?)'
         );
         $insert->execute([$name, $email, $subject, $message]);
+        $messageId = (int) $pdo->lastInsertId();
+        $pdo->prepare(
+            "INSERT INTO me_admin_njoftimet (lloji,titulli,mesazhi,roli_target,ref_tipi,ref_id)
+             VALUES ('mesazh','Mesazh i ri nga klienti',?,'admin','mesazh',?)"
+        )->execute([$subject, $messageId]);
         $_SESSION['_last_contact_submission'] = time();
         $_SESSION['_contact_success'] = true;
         redirect('/web/kontakti.php');

@@ -52,6 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['name'] = $user['emri'];
             $_SESSION['role'] = $user['rooli'];
             $_SESSION['last_activity'] = time();
+            session_tracking_open($pdo, 'staff', (int) $user['id'], $user['emri'], $user['rooli']);
             unset($_SESSION['pending_auth_user_id'], $_SESSION['pending_attempt_id']);
             $pdo->commit();
             redirect('/admin/' . ($user['rooli'] === 'kurier' ? 'shitjet.php' : 'dashboard.php'));

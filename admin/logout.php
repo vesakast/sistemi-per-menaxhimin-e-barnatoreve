@@ -10,6 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 verify_csrf();
+session_tracking_end($pdo, 'logout');
 $_SESSION = [];
 $cookie = session_get_cookie_params();
 setcookie(session_name(), '', [

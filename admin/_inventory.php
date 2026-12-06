@@ -14,9 +14,12 @@ function reserve_stock(PDO $pdo, int $productId, int $quantity, int $orderId, ?i
     }
 
     $batchQuery = $pdo->prepare(
-        'SELECT id, sasia FROM me_stoku_batch
+        "SELECT id, sasia FROM me_stoku_batch
          WHERE produkt_id = ? AND sasia > 0 AND (data_skadence IS NULL OR data_skadence >= CURDATE())
-         ORDER BY data_skadence IS NULL, data_skadence, id FOR UPDATE'
+           AND NOT EXISTS (
+             SELECT 1 FROM me_batch_recalls r WHERE r.batch_id = me_stoku_batch.id AND r.status = 'active'
+           )
+         ORDER BY data_skadence IS NULL, data_skadence, id FOR UPDATE"
     );
     $batchQuery->execute([$productId]);
     $remaining = $quantity;
@@ -26,8 +29,11 @@ function reserve_stock(PDO $pdo, int $productId, int $quantity, int $orderId, ?i
             break;
         }
         $deduct = min($remaining, (int) $batch['sasia']);
-        $pdo->prepare('UPDATE me_stoku_batch SET sasia = sasia - ? WHERE id = ? AND sasia >= ?')
-            ->execute([$deduct, $batch['id'], $deduct]);
+        $stockUpdate = $pdo->prepare('UPDATE me_stoku_batch SET sasia = sasia - ? WHERE id = ? AND sasia >= ?');
+        $stockUpdate->execute([$deduct, $batch['id'], $deduct]);
+        if ($stockUpdate->rowCount() !== 1) {
+            throw new DomainException('Stoku ndryshoi gjatë rezervimit. Provoni përsëri.');
+        }
         if ($deduct > 0) {
             $pdo->prepare(
                 "INSERT INTO me_stoku_levizjet

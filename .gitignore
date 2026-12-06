@@ -4,6 +4,7 @@
 /vendor/
 /web-images/*
 !/web-images/.gitkeep
+/database/backups/
 
 # Local logs, temporary files, and backups
 *.log

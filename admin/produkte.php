@@ -43,6 +43,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new DomainException('Kategoria e zgjedhur nuk është aktive.');
                 }
             }
+            $beforeSnapshot = null;
+            if ($id > 0) {
+                $beforeQuery = $pdo->prepare('SELECT id,sku,emri,cmimi,stoku_minimal,aktiv,i_dukshem_ne_web FROM me_produktet WHERE id=?');
+                $beforeQuery->execute([$id]);
+                $beforeProduct = $beforeQuery->fetch();
+                if (!$beforeProduct) {
+                    throw new DomainException('Produkti që po përditësohet nuk ekziston më.');
+                }
+                $beforeSnapshot = ['sku'=>$beforeProduct['sku'],'product_name'=>$beforeProduct['emri'],'price'=>(float)$beforeProduct['cmimi'],'minimum_stock'=>(int)$beforeProduct['stoku_minimal'],'active'=>(bool)$beforeProduct['aktiv'],'web_visible'=>(bool)$beforeProduct['i_dukshem_ne_web']];
+            }
             $values = [
                 'sku' => $sku, 'slug' => $slug, 'name' => $name, 'brand' => $brand ?: null,
                 'category_id' => $categoryId, 'description' => $description ?: null, 'price' => $price,
@@ -65,7 +75,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
             }
             $save->execute($values);
-            audit_log($pdo, ($id > 0 ? 'Përditësoi produktin ' : 'Krijoi produktin ') . $sku);
+            $productId = $id > 0 ? $id : (int) $pdo->lastInsertId();
+            audit_log($pdo, ($id > 0 ? 'Përditësoi produktin ' : 'Krijoi produktin ') . $sku, [
+                'module'=>'products','object_type'=>'product','object_id'=>$productId,'before'=>$beforeSnapshot,
+                'after'=>['sku'=>$sku,'product_name'=>$name,'price'=>(float)$price,'minimum_stock'=>(int)$minimumStock,'active'=>(bool)$active,'web_visible'=>(bool)$visible],
+            ]);
             flash_message('Produkti u ruajt me sukses.');
             redirect('/admin/produkte.php');
         }
@@ -81,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new DomainException('Të dhënat e batch-it nuk janë të vlefshme.');
             }
             $pdo->beginTransaction();
-            $batchFind = $pdo->prepare('SELECT id, data_skadence FROM me_stoku_batch WHERE produkt_id = ? AND nr_batch = ? FOR UPDATE');
+            $batchFind = $pdo->prepare('SELECT id, data_skadence, sasia FROM me_stoku_batch WHERE produkt_id = ? AND nr_batch = ? FOR UPDATE');
             $batchFind->execute([$productId, $batchNumber]);
             $existingBatch = $batchFind->fetch();
             if ($existingBatch) {
@@ -101,7 +115,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 "INSERT INTO me_stoku_levizjet (produkt_id, batch_id, sasia, lloji, nga_user_id)
                  VALUES (?, ?, ?, 'shtim', ?)"
             )->execute([$productId, $batchId, $quantity, $current_user_id]);
-            audit_log($pdo, "Shtoi {$quantity} njësi në batch-in {$batchNumber}");
+            audit_log($pdo, "Shtoi {$quantity} njësi në batch-in {$batchNumber}", [
+                'module'=>'stock','object_type'=>'batch','object_id'=>$batchId,
+                'before'=>$existingBatch ? ['quantity'=>(int)$existingBatch['sasia']] : null,
+                'after'=>['batch'=>$batchNumber,'quantity'=>(int)($existingBatch['sasia']??0)+$quantity,'expiry'=>$expiry],
+            ]);
             $pdo->commit();
             flash_message('Batch-i i stokut u regjistrua.');
             redirect('/admin/produkte.php');
@@ -112,8 +130,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$productId) {
                 throw new DomainException('Produkti nuk është i vlefshëm.');
             }
-            $pdo->prepare('UPDATE me_produktet SET aktiv = 1 - aktiv WHERE id = ?')->execute([$productId]);
-            audit_log($pdo, "Ndryshoi gjendjen e produktit #{$productId}");
+            $toggle = $pdo->prepare('SELECT aktiv FROM me_produktet WHERE id=?');
+            $toggle->execute([$productId]);
+            $beforeActive = $toggle->fetchColumn();
+            if ($beforeActive === false) { throw new DomainException('Produkti nuk ekziston.'); }
+            $afterActive = 1 - (int) $beforeActive;
+            $pdo->prepare('UPDATE me_produktet SET aktiv = ? WHERE id = ?')->execute([$afterActive,$productId]);
+            audit_log($pdo, "Ndryshoi gjendjen e produktit #{$productId}", ['module'=>'products','object_type'=>'product','object_id'=>$productId,'before'=>['active'=>(bool)$beforeActive],'after'=>['active'=>(bool)$afterActive]]);
             flash_message('Gjendja e produktit u përditësua.');
             redirect('/admin/produkte.php');
         }
@@ -152,7 +175,7 @@ admin_header('Produktet & stoku');
 render_flash();
 ?>
 <?php if ($error !== ''): ?><div class="alert error" role="alert"><?= e($error) ?></div><?php endif; ?>
-<div class="grid-two">
+<div class="grid-two products-form-grid">
     <section class="panel">
         <h2><?= $editProduct ? 'Përditëso produktin' : 'Shto produkt' ?></h2>
         <form method="post" class="form-grid">
@@ -187,21 +210,23 @@ render_flash();
             <div class="field"><label for="expiry">Data e skadencës</label><input id="expiry" name="data_skadence" type="date"></div>
             <button class="btn" type="submit">Regjistro stokun</button>
         </form>
-        <h3 style="margin-top:24px">Batch-et e fundit</h3>
-        <div class="table-wrap"><table><thead><tr><th>Produkt</th><th>Batch</th><th>Sasia</th><th>Skadenca</th></tr></thead><tbody>
-        <?php foreach ($batches as $batch): ?><tr><td><?= e($batch['emri']) ?></td><td><?= e($batch['nr_batch']) ?></td><td><?= e($batch['sasia']) ?></td><td><?= e($batch['data_skadence'] ?? '—') ?></td></tr><?php endforeach; ?>
-        <?php if ($batches === []): ?><tr><td colspan="4" class="empty">Nuk ka batch-e të regjistruara.</td></tr><?php endif; ?>
-        </tbody></table></div>
     </section>
 </div>
+<section class="panel batch-history-panel">
+    <div class="panel-heading-copy"><h2>Batch-et e fundit</h2><p class="panel-intro">Pranimet më të fundit të stokut dhe sasitë përkatëse.</p></div>
+    <div class="table-wrap"><table><thead><tr><th>Produkt</th><th>Batch</th><th>Sasia</th><th>Skadenca</th></tr></thead><tbody>
+    <?php foreach ($batches as $batch): ?><tr><td><?= e($batch['emri']) ?></td><td><?= e($batch['nr_batch']) ?></td><td><?= e($batch['sasia']) ?></td><td><?= e($batch['data_skadence'] ?? '—') ?></td></tr><?php endforeach; ?>
+    <?php if ($batches === []): ?><tr><td colspan="4" class="empty">Nuk ka batch-e të regjistruara.</td></tr><?php endif; ?>
+    </tbody></table></div>
+</section>
 <section class="panel">
     <h2>Katalogu dhe gjendja e stokut</h2>
-    <div class="table-wrap"><table><thead><tr><th>SKU</th><th>Produkti</th><th>Çmimi</th><th>Stoku</th><th>Skadenca më e afërt</th><th>Web</th><th>Veprime</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="product-catalog-table"><thead><tr><th>SKU</th><th>Produkti</th><th>Çmimi</th><th>Stoku</th><th>Skadenca më e afërt</th><th>Web</th><th>Veprime</th></tr></thead><tbody>
     <?php foreach ($products as $product): ?>
         <tr><td><?= e($product['sku']) ?></td><td><?= e($product['emri']) ?><br><span class="badge <?= $product['statusi_stokut'] === 'Pa stok' ? 'red' : '' ?>"><?= e($product['statusi_stokut']) ?></span></td>
             <td><?= e(number_format((float) $product['cmimi'], 2)) ?> €</td><td><?= e($product['stoku_aktual']) ?> / <?= e($product['stoku_minimal']) ?> min.</td>
             <td><?= e($product['skadenca_me_e_afert'] ?? '—') ?></td><td><?= $product['i_dukshem_ne_web'] ? 'Po' : 'Jo' ?></td>
-            <td><a class="btn secondary small" href="<?= e(app_url('/admin/produkte.php?edit=' . $product['id'])) ?>">Ndrysho</a>
+            <td class="product-actions"><a class="btn secondary small" href="<?= e(app_url('/admin/produkte.php?edit=' . $product['id'])) ?>">Ndrysho</a>
                 <form class="inline-form" method="post"><?= csrf_field() ?><input type="hidden" name="action" value="toggle_product"><input type="hidden" name="produkt_id" value="<?= e($product['id']) ?>"><button class="btn small <?= $product['aktiv'] ? 'danger' : 'secondary' ?>" type="submit"><?= $product['aktiv'] ? 'Çaktivizo' : 'Aktivizo' ?></button></form></td></tr>
     <?php endforeach; ?>
     <?php if ($products === []): ?><tr><td colspan="7" class="empty">Katalogu është bosh. Shtoni produktin e parë.</td></tr><?php endif; ?>

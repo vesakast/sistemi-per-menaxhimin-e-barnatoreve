@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/auth_check.php';
+define('HB_ADMIN_USERS_PAGE', true);
 
 $error = '';
 $editId = filter_input(INPUT_GET, 'edit', FILTER_VALIDATE_INT);
@@ -17,6 +18,22 @@ if ($editId) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
+    if (($_POST['action'] ?? '') === 'revoke_session') {
+        $sessionId = filter_input(INPUT_POST, 'session_id', FILTER_VALIDATE_INT);
+        if ($sessionId) {
+            $revoke = $pdo->prepare(
+                'UPDATE me_user_sessions SET logout_at=NOW(),ended_reason=\'revoked\'
+                 WHERE id=? AND logout_at IS NULL AND session_hash<>?'
+            );
+            $revoke->execute([$sessionId, session_tracking_hash()]);
+            if ($revoke->rowCount() > 0) {
+                audit_log($pdo, 'Revokoi një sesion përdoruesi', ['module' => 'sesionet', 'object_id' => $sessionId]);
+                flash_message('Sesioni u mbyll. Pajisja do të dalë në kërkesën e radhës.');
+            }
+        }
+        redirect('/admin/perdoruesit.php#hyrjet-sesionet');
+    }
+
     $id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT) ?: 0;
     $name = trim((string) ($_POST['emri'] ?? ''));
     $username = trim((string) ($_POST['username'] ?? ''));
@@ -108,4 +125,5 @@ render_flash();
     <?php foreach ($users as $user): ?><tr><td><?= e($user['emri']) ?></td><td><?= e($user['username']) ?></td><td><?= e($user['email']) ?><br><?= e($user['telefoni'] ?? '') ?></td><td><?= e($user['rooli']) ?></td><td><span class="badge <?= $user['statusi'] === 'Aktiv' ? 'green' : 'red' ?>"><?= e($user['statusi']) ?></span></td><td><?= e($user['hyrja_e_fundit'] ?? '—') ?></td><td><a class="btn secondary small" href="<?= e(app_url('/admin/perdoruesit.php?edit=' . $user['id'])) ?>">Ndrysho</a></td></tr><?php endforeach; ?>
     </tbody></table></div>
 </section>
+<?php require __DIR__ . '/_session_management.php'; ?>
 <?php admin_footer(); ?>

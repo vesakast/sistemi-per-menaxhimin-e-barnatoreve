@@ -8,6 +8,7 @@ if (!isset($_SESSION['user_id']) || !is_int($_SESSION['user_id'])) {
 }
 
 if (isset($_SESSION['last_activity']) && time() - (int) $_SESSION['last_activity'] > 1800) {
+    session_tracking_end($pdo, 'timeout');
     $_SESSION = [];
     session_regenerate_id(true);
     redirect('/admin/login.php?expired=1');
@@ -34,6 +35,12 @@ $current_user_id = (int) $authenticatedUser['id'];
 $current_role = $authenticatedUser['rooli'];
 $current_name = $authenticatedUser['emri'];
 
+if (!session_tracking_touch($pdo, 'staff', $current_user_id, $current_name, $current_role)) {
+    $_SESSION = [];
+    session_regenerate_id(true);
+    redirect('/admin/login.php?revoked=1');
+}
+
 $pagePermissions = [
     'dashboard.php' => ['admin', 'farmacist'],
     'produkte.php' => ['admin', 'farmacist'],
@@ -44,6 +51,16 @@ $pagePermissions = [
     'perdoruesit.php' => ['admin'],
     'cilesimet.php' => ['admin', 'farmacist', 'kurier'],
     'ofertat.php' => ['admin'],
+    'intelligence.php' => ['admin'],
+    'smart_pharmacy.php' => ['admin'],
+    'fefo_picking.php' => ['admin'],
+    'digital_twin.php' => ['admin'],
+    'product_recalls.php' => ['admin'],
+    'supplier_intelligence.php' => ['admin'],
+    'activity_replay.php' => ['admin'],
+    'sesionet.php' => ['admin'],
+    'notifications.php' => ['admin', 'farmacist', 'kurier'],
+    'notification_read.php' => ['admin', 'farmacist', 'kurier'],
 ];
 $requestedPage = basename($_SERVER['SCRIPT_NAME'] ?? '');
 $allowedRoles = $pagePermissions[$requestedPage] ?? [];

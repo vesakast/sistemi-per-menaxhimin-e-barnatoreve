@@ -814,7 +814,7 @@ try {
             foreach ($lineItems as $productId => $quantity) {
                 reserve_stock($pdo,$productId,$quantity,$orderId,(int)$user['id']);
             }
-            audit_log($pdo, "Krijoi porosinë API {$trackingCode}");
+            audit_log($pdo, "Krijoi porosinë API {$trackingCode}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'after'=>['status'=>'Në pritje','items'=>count($lineItems),'source'=>'api']]);
             $pdo->commit();
             $result = ['id'=>$orderId,'tracking_code'=>$trackingCode,'status'=>'Në pritje'];
             if ($user['rooli'] === 'admin') {
@@ -914,7 +914,7 @@ try {
             $pdo->prepare(
                 'INSERT INTO me_porosi_statuset (porosia_id,statusi,nga_user_id,shenim) VALUES (?,?,?,?)'
             )->execute([$orderId,$newStatus,$user['id'],$newStatus === 'Anuluar' ? $reason : ($courierId !== null ? 'U caktua kurieri' : null)]);
-            audit_log($pdo, "Përditësoi porosinë API #{$orderId} në {$newStatus}");
+            audit_log($pdo, "Përditësoi porosinë API #{$orderId} në {$newStatus}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'before'=>['status'=>$oldStatus],'after'=>['status'=>$newStatus,'courier_id'=>$newCourierId]]);
             $pdo->commit();
             api_response(200, ['success'=>true,'data'=>['id'=>$orderId,'status'=>$newStatus,'courier_id'=>$newCourierId]]);
         } catch (DomainException $exception) {

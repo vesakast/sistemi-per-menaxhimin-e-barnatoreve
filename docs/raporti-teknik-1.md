@@ -2,6 +2,7 @@
 
 **Projekti:** HerbaBloom – Sistemi për menaxhimin e barnatores bimore
 **Studentja:** Vesa Kastrati
+**Repository:** [vesakast/sistemi-per-menaxhimin-e-barnatoreve](https://github.com/vesakast/sistemi-per-menaxhimin-e-barnatoreve)
 
 > Ky dokument përmbledh dizajnin dhe funksionet e projektit aktual. README-ja dhe ky dokument ndihmojnë për përgatitjen e raportit; demonstrimi i drejtpërdrejtë i artefakteve me profesorin do të bëhet gjatë prezantimit.
 
@@ -33,6 +34,9 @@ Përdoruesit kryesorë janë:
 | FR-11 | Klienti mund të zgjedhë preferencat për njoftime; administratori mund të konfigurojë sete/oferta me produkte të katalogut. | Pëlqimet dhe përbërja e seteve ruhen në databazë; çmimet dhe përbërësit validohen në server. |
 | FR-12 | Dyqani paraqet katalog, kërkim, sete/oferta dhe bestseller-a. | Produktet dhe ofertat lexohen nga databaza; bestseller-at bazohen në shitje të porosive të dorëzuara. |
 | FR-13 | Administratori mund të caktojë imazhe për produkte dhe oferta; dyqani mund të përdorë gjithashtu asete lokale. | URL-ja ruhet në kolonën përkatëse dhe faqet përdorin imazhin ose placeholder-in kur mungon. |
+| FR-14 | Administratori monitoron hyrjet dhe sesionet e stafit/klientëve, tentativat e hyrjes dhe revokon sesionet. | Pamja ndodhet te seksioni “Hyrjet dhe sesionet” brenda `admin/perdoruesit.php`; vetëm administratori ka qasje. |
+| FR-15 | Paneli dërgon njoftime administrative sipas rolit dhe ruan gjendjen e leximit për përdoruesit. | `me_admin_njoftimet` dhe `me_admin_njoftimet_lexuara` krijohen nga migrimi 005. |
+| FR-16 | Administratori përdor Intelligence Center për analiza, FEFO, simulime, recalls, furnizime dhe audit replay. | Modulet mbështeten në të dhënat ekzistuese dhe tabelat e migrimit 004; simulimet nuk ndryshojnë stokun real. |
 
 ## 3. Kërkesat jofunksionale
 
@@ -91,6 +95,15 @@ erDiagram
     me_klientet ||--o| me_klient_preferencat : "klient_id"
     me_ofertat ||--o{ me_oferta_items : "oferta_id"
     me_produktet ||--o{ me_oferta_items : "produkt_id"
+    me_stoku_batch ||--o{ me_batch_recalls : "batch_id"
+    me_perdoruesit o|--o{ me_batch_recalls : "recalled_by / released_by"
+    me_produktet o|--o{ me_simulation_scenarios : "product_id"
+    me_perdoruesit o|--o{ me_simulation_scenarios : "created_by"
+    me_suppliers ||--o{ me_supply_orders : "supplier_id"
+    me_supply_orders ||--o{ me_supply_order_items : "supply_order_id"
+    me_produktet ||--o{ me_supply_order_items : "product_id"
+    me_stoku_batch o|--o{ me_supply_order_items : "received_batch_id"
+    me_perdoruesit o|--o{ me_activity_replay : "user_id"
 ```
 
 - `id` është çelës primar në tabelat përkatëse; tabela `me_njoftimet_lexuara` përdor çelës të përbërë (`njoftim_id`, `perdorues_id`).
@@ -98,11 +111,14 @@ erDiagram
 - `me_porosi_items` lidh porositë me produktet dhe ruan emrin/çmimin historik të produktit në momentin e porosisë.
 - `me_stoku_batch` është burimi i sasive dhe datave të skadencës; pamja `me_produktet_stoku` llogarit stokun e vlefshëm.
 - `me_stoku_levizjet` ruan ngjarjet e stokut. Në skemën lokale `porosia_id` dhe `nga_user_id` nuk shfaqen si foreign key të deklaruara.
+- Migrimi 005 shton njoftimet administrative dhe gjendjen e leximit; këto dy tabela lidhin rreshtat me ID-të e njoftimit/përdoruesit në PHP, pa foreign key të deklaruara.
+- `me_user_sessions` ruan hash-in e sesionit dhe metadatat e hyrjes pa foreign key; migrimi 006 e shton në databazat ekzistuese. Tabela është gjithashtu në skemën për instalim të ri.
+- Migrimi 004 shton recalls, skenarët, furnitorët/furnizimet dhe activity replay me foreign key-t e paraqitura më sipër. Këto tabela nuk janë pjesë e `database/schema.sql` dhe krijohen veçmas.
 
-**Shënim për saktësinë:** Skema lokale dokumentohet te `database/schema.sql` dhe përmban strukturën aktuale `me_`, përfshirë tabelën `me_web_design`, pa rreshta të katalogut, porosive apo llogarive. Për databazat ekzistuese, migrimi `001_customers_and_offers.sql` shton llogaritë/ofertat dhe lidhjen opsionale të porosive me klientët; migrimi `002_offer_images.sql` shton `me_ofertat.imazhi` nëse mungon; migrimi `003_visual_design_studio.sql` krijon tabelën e konfigurimit të dizajnit. Ekzekuto vetëm migrimet që mungojnë. Imazhet e produktit përdorin `me_produktet.imazhi`.
+**Shënim për saktësinë:** `database/schema.sql` përmban skemën bazë të instalimit të ri, përfshirë klientët/ofertat, `me_web_design`, `me_user_sessions` dhe pamjen e stokut; nuk përmban rreshta katalogu, porosish, llogarish apo kredenciale. Migrimet 001–003 mbulojnë veçoritë e klientëve/ofertave dhe Visual Design Studio për databazat ekzistuese; ekzekuto vetëm strukturat që mungojnë. Migrimet 004 dhe 005 krijojnë veçmas tabelat e Intelligence Center dhe njoftimet administrative, kurse 006 siguron `me_user_sessions` në databazat ekzistuese. Imazhet e produkteve përdorin `me_produktet.imazhi`.
 
 ## 7. Fusha e projektit dhe kalimi në Raportin 2
 
-Fusha aktuale përfshin panelin e ridizajnuar të stafit, dyqanin responsive, API-në, porositë, menaxhimin e batch-eve, njoftimet, cilësimet, llogaritë e klientëve, të preferuarat, preferencat, bestseller-at, asetet vizuale, setet/ofertat dhe Visual Design Studio. Studioja ruan veçmas draftin dhe dizajnin e publikuar, me parapamje live për ballinën, katalogun dhe detajet e produktit. Funksionet e klientit/ofertave janë zgjerim i fushës fillestare dhe aktivizohen në instalimet ekzistuese përmes migrimeve përkatëse. Integrimi me ofrues real pagesash/kuriersh nuk pretendohet; pagesa është me para në dorëzim dhe kurieri caktohet brenda sistemit.
+Fusha aktuale përfshin panelin e stafit, menaxhimin e sesioneve brenda faqes së përdoruesve, njoftimet administrative, dyqanin responsive, API-në, porositë, menaxhimin e batch-eve, llogaritë e klientëve, të preferuarat, preferencat, bestseller-at, asetet vizuale, setet/ofertat dhe Visual Design Studio. Ballina përmban katër video lokale që kalojnë automatikisht në karusel; kontrollet manuale mbeten të disponueshme. Intelligence Center për administratorin përfshin analiza të stokut, FEFO, Digital Twin, recalls, furnizime dhe Activity Replay. Studioja ruan veçmas draftin dhe dizajnin e publikuar, me parapamje live për ballinën, katalogun dhe detajet e produktit. Integrimi me ofrues real pagesash/kuriersh nuk pretendohet; pagesa është me para në dorëzim dhe kurieri caktohet brenda sistemit.
 
 Për Raportin 2 fokusi kalon te dëshmia e implementimit: lidhja PDO me databazën, endpoint-et JSON, validimi dhe gabimet HTTP, autorizimi sipas roleve, transaksionet e stokut dhe demonstrimi në klient API. Historiku në GitHub përmban disa commit-e, por nuk duhet paraqitur si histori e plotë e çdo faze të zhvillimit. Databaza lokale ekzistuese është kontrolluar dhe përdoret për projektin; demonstrimi me profesorin do të bëhet gjatë prezantimit.

@@ -2,31 +2,41 @@
 $role = $_SESSION['role'] ?? '';
 $navigation = [
     'admin' => [
-        ['dashboard.php', '⌂', 'Dashboard'],
-        ['produkte.php', '✿', 'Produktet & stoku'],
-        ['shitjet.php', '↗', 'Porositë aktive'],
-        ['historiku.php', '◷', 'Historiku'],
-        ['raportet.php', '▤', 'Raportet'],
-        ['ofertat.php', '◇', 'Setet & ofertat'],
-        ['mesazhet.php', '✉', 'Mesazhet'],
-        ['perdoruesit.php', '♙', 'Përdoruesit'],
-        ['cilesimet.php', '⚙', 'Cilësimet'],
+        ['Puna ditore', [
+            ['dashboard.php', '⌂', 'Dashboard'],
+            ['produkte.php', '✿', 'Produktet & stoku'],
+            ['shitjet.php', '↗', 'Porositë aktive'],
+            ['historiku.php', '◷', 'Historiku'],
+        ]],
+        ['Menaxhimi', [
+            ['raportet.php', '▤', 'Raportet'],
+            ['ofertat.php', '◇', 'Setet & ofertat'],
+            ['mesazhet.php', '✉', 'Mesazhet'],
+            ['perdoruesit.php', '♙', 'Përdoruesit'],
+            ['cilesimet.php', '⚙', 'Cilësimet'],
+        ]],
+        ['Inteligjenca', [['intelligence.php', '✦', 'Intelligence Center']]],
     ],
     'farmacist' => [
-        ['dashboard.php', '⌂', 'Dashboard'],
-        ['produkte.php', '✿', 'Produktet & stoku'],
-        ['shitjet.php', '↗', 'Porositë aktive'],
-        ['historiku.php', '◷', 'Historiku'],
-        ['mesazhet.php', '✉', 'Mesazhet'],
-        ['cilesimet.php', '⚙', 'Cilësimet'],
+        ['Puna ditore', [
+            ['dashboard.php', '⌂', 'Dashboard'],
+            ['produkte.php', '✿', 'Produktet & stoku'],
+            ['shitjet.php', '↗', 'Porositë aktive'],
+            ['historiku.php', '◷', 'Historiku'],
+            ['mesazhet.php', '✉', 'Mesazhet'],
+        ]],
+        ['Llogaria', [['cilesimet.php', '⚙', 'Cilësimet']]],
     ],
     'kurier' => [
-        ['shitjet.php', '↗', 'Dërgesat e mia'],
-        ['historiku.php', '◷', 'Historiku'],
-        ['cilesimet.php', '⚙', 'Profili im'],
+        ['Dërgesat', [
+            ['shitjet.php', '↗', 'Dërgesat e mia'],
+            ['historiku.php', '◷', 'Historiku'],
+        ]],
+        ['Llogaria', [['cilesimet.php', '⚙', 'Profili im']]],
     ],
 ];
 $currentPage = basename($_SERVER['SCRIPT_NAME'] ?? '');
+$intelligencePages = ['intelligence.php','smart_pharmacy.php','fefo_picking.php','digital_twin.php','product_recalls.php','supplier_intelligence.php','activity_replay.php'];
 ?>
 <aside class="sidebar">
     <a class="brand" href="<?= e(app_url('/admin/' . ($role === 'kurier' ? 'shitjet.php' : 'dashboard.php'))) ?>">
@@ -34,10 +44,14 @@ $currentPage = basename($_SERVER['SCRIPT_NAME'] ?? '');
         <span><strong>HerbaBloom</strong><small>Barnatorja bimore</small></span>
     </a>
     <nav aria-label="Navigimi kryesor">
-        <?php foreach ($navigation[$role] ?? [] as [$file, $icon, $label]): ?>
-            <a class="nav-link <?= $currentPage === $file ? 'active' : '' ?>" href="<?= e(app_url('/admin/' . $file)) ?>">
-                <span aria-hidden="true"><?= e($icon) ?></span><?= e($label) ?>
-            </a>
+        <?php foreach ($navigation[$role] ?? [] as [$groupLabel, $items]): ?>
+            <div class="nav-group"><p class="nav-section-label"><?= e($groupLabel) ?></p>
+            <?php foreach ($items as [$file, $icon, $label]): ?>
+                <?php $isActive = $currentPage === $file || ($file === 'intelligence.php' && in_array($currentPage, $intelligencePages, true)); ?>
+                <a class="nav-link <?= $isActive ? 'active' : '' ?>" href="<?= e(app_url('/admin/' . $file)) ?>">
+                    <span aria-hidden="true"><?= e($icon) ?></span><?= e($label) ?>
+                </a>
+            <?php endforeach; ?></div>
         <?php endforeach; ?>
     </nav>
     <form method="post" action="<?= e(app_url('/admin/logout.php')) ?>" class="logout-form">

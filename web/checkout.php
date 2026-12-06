@@ -167,10 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare(
                 'INSERT INTO me_porosi_statuset (porosia_id, statusi, shenim) VALUES (?, ?, ?)'
             )->execute([$orderId, 'Në pritje', 'Porosi e re nga dyqani online']);
-            $pdo->prepare(
-                "INSERT INTO me_njoftimet (lloji, titulli, mesazhi, rooli_target, ref_tipi, ref_id)
-                 VALUES ('porosi', ?, ?, 'te_gjithe', 'porosi', ?)"
-            )->execute(['Porosi e re online', "U regjistrua porosia {$trackingCode}.", $orderId]);
+            insert_admin_notification($pdo, 'porosi', 'Porosi e re online', "U regjistrua porosia {$trackingCode}.", 'te_gjithe', 'porosi', $orderId);
             $pdo->commit();
             $_SESSION['cart'] = [];
             $_SESSION['bundle_cart'] = [];
