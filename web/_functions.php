@@ -397,6 +397,7 @@ function web_header(string $title): void
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#344a38">
         <title><?= e($title) ?> | HerbaBloom</title>
+        <?php hb_action_scroll_head_guard(); ?>
         <link rel="icon" type="image/svg+xml" href="<?= e(app_url('/web-images/herbabloom-favicon.svg')) ?>">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

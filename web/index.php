@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/_functions.php';
 
 $design = hb_design_public($pdo);
+$homeContent = $design['content']['home'];
 $categories = $pdo->query(
     "SELECT id, emri, slug, pershkrimi FROM me_kategorite
      WHERE statusi='Aktiv' ORDER BY emri"
@@ -15,19 +16,14 @@ $categoryImages = [
     'kremra-salca-bimore' => 'kremra-dhe-salca-bimore.jpg',
     'vajra-esenciale' => 'vajra-esenciale.jpg',
 ];
-$categoryCopy = [
-    'barna-dhe-medikamente' => 'Shfleto produktet e kësaj kategorie dhe kontrollo gjithmonë etiketën dhe udhëzimet përkatëse.',
-    'cajra-bimore' => 'Zgjedhje çajrash për t’i përfshirë sipas dëshirës në rutinën tënde të përditshme.',
-    'kremra-salca-bimore' => 'Produkte për kujdesin e lëkurës, të përdorura sipas përbërjes dhe udhëzimeve të etiketës.',
-    'vajra-esenciale' => 'Vajra aromatikë për përdorim të kujdesshëm dhe sipas udhëzimeve të produktit.',
-];
 foreach ($categories as &$category) {
     $imageFile = $categoryImages[$category['slug']] ?? 'category-' . $category['slug'] . '.jpg';
     $categoryImagePath = dirname(__DIR__) . '/web-images/' . $imageFile;
     $category['image'] = is_file($categoryImagePath)
         ? app_url('/web-images/' . rawurlencode($imageFile))
         : '';
-    $category['tagline'] = $categoryCopy[$category['slug']] ?? trim((string) ($category['pershkrimi'] ?? ''));
+    $category['tagline'] = $homeContent['category_texts'][$category['slug']]
+        ?? trim((string) ($category['pershkrimi'] ?? ''));
 }
 unset($category);
 
@@ -113,20 +109,20 @@ foreach ($slides as &$slide) {
 }
 unset($slide);
 
-$ballinaImages = glob(dirname(__DIR__) . '/web-images/ballina*.jpg') ?: [];
 $ballinaGallery = [];
-foreach ($ballinaImages as $imagePath) {
-    $imageName = basename($imagePath);
-    if (!preg_match('/^ballina(?:\.(\d+)|(\d+)\.)\.jpg$/i', $imageName, $matches)) {
+foreach ($homeContent['gallery'] as $mediaUrl) {
+    if (!is_string($mediaUrl) || $mediaUrl === '') {
         continue;
     }
-
     $ballinaGallery[] = [
-        'number' => (int) ($matches[1] !== '' ? $matches[1] : $matches[2]),
-        'url' => app_url('/web-images/' . rawurlencode($imageName)),
+        'url' => $mediaUrl,
+        'video' => in_array(
+            strtolower(pathinfo((string) parse_url($mediaUrl, PHP_URL_PATH), PATHINFO_EXTENSION)),
+            ['mp4', 'webm'],
+            true
+        ),
     ];
 }
-usort($ballinaGallery, static fn(array $left, array $right): int => $left['number'] <=> $right['number']);
 
 $activeOffers = [];
 if (customer_schema_ready($pdo)) {
@@ -181,7 +177,7 @@ web_header('Ballina');
 <?php if ($ballinaGallery !== []): ?>
     <section class="home-gallery store-section" aria-labelledby="home-gallery-title" data-home-gallery>
         <div class="section-heading home-gallery-heading">
-            <div><p class="eyebrow">Përzgjedhje vizuale</p><h2 id="home-gallery-title">Galeria e ballinës</h2></div>
+            <div><p class="eyebrow" data-design-content="home.gallery_eyebrow"><?= e($homeContent['gallery_eyebrow']) ?></p><h2 id="home-gallery-title" data-design-content="home.gallery_title"><?= e($homeContent['gallery_title']) ?></h2></div>
             <div class="home-gallery-controls" aria-label="Kontrollet e galerisë">
                 <button type="button" class="home-gallery-arrow" data-gallery-prev aria-label="Lëviz galerinë majtas" disabled>
                     <span aria-hidden="true">←</span>
@@ -191,10 +187,14 @@ web_header('Ballina');
                 </button>
             </div>
         </div>
-        <div class="home-gallery-track" data-gallery-track tabindex="0" aria-label="Fotografitë e ballinës">
-            <?php foreach ($ballinaGallery as $image): ?>
+        <div class="home-gallery-track" data-gallery-track data-content-gallery-display="home" tabindex="0" aria-label="Fotografitë dhe videot e ballinës">
+            <?php foreach ($ballinaGallery as $index => $image): ?>
                 <figure class="home-gallery-card">
-                    <img src="<?= e($image['url']) ?>" alt="<?= e('Fotografia e ballinës ' . $image['number']) ?>" loading="lazy" decoding="async">
+                    <?php if ($image['video']): ?>
+                        <video src="<?= e($image['url']) ?>" aria-label="<?= e('Videoja e ballinës ' . ($index + 1)) ?>" controls playsinline preload="metadata"></video>
+                    <?php else: ?>
+                        <img src="<?= e($image['url']) ?>" alt="<?= e('Fotografia e ballinës ' . ($index + 1)) ?>" loading="lazy" decoding="async">
+                    <?php endif; ?>
                 </figure>
             <?php endforeach; ?>
         </div>
@@ -209,7 +209,7 @@ web_header('Ballina');
 
 <section class="store-section" data-reveal>
     <div class="section-heading">
-        <div><p class="eyebrow">Nis nga ajo që po kërkon</p><h2>Eksploro kategoritë</h2></div>
+        <div><p class="eyebrow" data-design-content="home.categories_eyebrow"><?= e($homeContent['categories_eyebrow']) ?></p><h2 data-design-content="home.categories_title"><?= e($homeContent['categories_title']) ?></h2></div>
         <a class="text-link" href="<?= e(app_url('/web/produktet.php')) ?>">Shfleto gjithë katalogun <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
     </div>
     <div class="category-grid">
@@ -225,7 +225,7 @@ web_header('Ballina');
                     <?php endif; ?>
                 </div>
                 <span class="category-name"><?= e($category['emri']) ?></span>
-                <?php if ($category['tagline'] !== ''): ?><span class="category-description"><?= e($category['tagline']) ?></span><?php endif; ?>
+                <?php if ($category['tagline'] !== ''): ?><span class="category-description" data-design-content="<?= e('home.category_texts.' . $category['slug']) ?>"><?= e($category['tagline']) ?></span><?php endif; ?>
                 <i class="bi bi-arrow-up-right category-arrow" aria-hidden="true"></i>
             </a>
         <?php endforeach; ?>
@@ -272,7 +272,7 @@ web_header('Ballina');
         <?php if (is_file($bannerPath)): ?><img src="<?= e(app_url('/web-images/banner-natural-care.jpg')) ?>" alt="Përzgjedhje e kujdesit bimor" loading="lazy">
         <?php else: ?><span class="image-placeholder" role="img" aria-label="Pamje ilustruese për përzgjedhjen bimore"><i class="bi bi-leaf" aria-hidden="true"></i><span>Një rutinë e frymëzuar nga natyra</span></span><?php endif; ?>
     </div>
-    <div class="natural-banner-copy"><p class="eyebrow">Përbërës me bazë bimore</p><h2>Kujdes që gjen vend në rutinën tënde.</h2><p>Lexo përshkrimet e produkteve dhe zgjidh me kujdes sipas preferencave dhe nevojave të tua.</p><a class="btn btn-light-outline" href="<?= e(app_url('/web/produktet.php')) ?>">Eksploro katalogun</a></div>
+    <div class="natural-banner-copy"><p class="eyebrow" data-design-content="home.banner_eyebrow"><?= e($homeContent['banner_eyebrow']) ?></p><h2 data-design-content="home.banner_title"><?= e($homeContent['banner_title']) ?></h2><p data-design-content="home.banner_description"><?= e($homeContent['banner_description']) ?></p><a class="btn btn-light-outline" href="<?= e(app_url('/web/produktet.php')) ?>" data-design-content="home.banner_button"><?= e($homeContent['banner_button']) ?></a></div>
 </section>
 
 <section class="values-strip" data-reveal>

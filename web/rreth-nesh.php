@@ -3,58 +3,80 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/_functions.php';
 
-$storeName = (string) ($pdo->query('SELECT emri_dyqanit FROM me_cilesimet WHERE id=1')->fetchColumn() ?: 'HerbaBloom');
-$imagePath = dirname(__DIR__) . '/web-images/about-herbabloom.jpg';
-$imageUrl = is_file($imagePath) ? app_url('/web-images/about-herbabloom.jpg') : '';
+$aboutContent = hb_design_public($pdo)['content']['about'];
+$aboutGallery = [];
+foreach ($aboutContent['gallery'] as $mediaUrl) {
+    if (!is_string($mediaUrl) || $mediaUrl === '') {
+        continue;
+    }
+    $aboutGallery[] = [
+        'url' => $mediaUrl,
+        'video' => in_array(
+            strtolower(pathinfo((string) parse_url($mediaUrl, PHP_URL_PATH), PATHINFO_EXTENSION)),
+            ['mp4', 'webm'],
+            true
+        ),
+    ];
+}
+$educationCards = [];
+foreach (['one', 'two', 'three', 'four'] as $number) {
+    $educationCards[] = [
+        'title' => $aboutContent['education_' . $number . '_title'],
+        'text' => $aboutContent['education_' . $number . '_text'],
+    ];
+}
 
 web_header('Rreth nesh');
 ?>
 <section class="page-intro" data-reveal>
-    <p class="eyebrow">Njihu me HerbaBloom</p>
-    <h1 class="page-title">Kujdes i përditshëm, i zgjedhur me vëmendje.</h1>
-    <p>Një dyqan online për produkte me përbërës me bazë bimore, mirëqenie dhe kujdes personal.</p>
+    <p class="eyebrow" data-design-content="about.intro_eyebrow"><?= e($aboutContent['intro_eyebrow']) ?></p>
+    <h1 class="page-title" data-design-content="about.intro_title"><?= e($aboutContent['intro_title']) ?></h1>
+    <p data-design-content="about.intro_description"><?= e($aboutContent['intro_description']) ?></p>
 </section>
 <section class="about-story" data-reveal>
     <div class="about-image">
-        <?php if ($imageUrl !== ''): ?>
-            <img src="<?= e($imageUrl) ?>" alt="Ambient i ngrohtë me produkte bimore" loading="lazy">
-        <?php else: ?>
-            <span class="image-placeholder" role="img" aria-label="Pamje ilustruese e HerbaBloom">
-                <i class="bi bi-leaf" aria-hidden="true"></i><span>Kujdes i përzgjedhur me vëmendje</span>
-            </span>
-        <?php endif; ?>
+        <div class="about-media-grid" data-content-gallery-display="about">
+            <?php if ($aboutGallery === []): ?>
+                <span class="image-placeholder" role="img" aria-label="Pamje ilustruese e HerbaBloom">
+                    <i class="bi bi-leaf" aria-hidden="true"></i><span>Kujdes i përzgjedhur me vëmendje</span>
+                </span>
+            <?php endif; ?>
+            <?php foreach ($aboutGallery as $index => $media): ?>
+                <figure class="about-media-card">
+                    <?php if ($media['video']): ?>
+                        <video src="<?= e($media['url']) ?>" aria-label="<?= e('Videoja rreth nesh ' . ($index + 1)) ?>" controls playsinline preload="metadata"></video>
+                    <?php else: ?>
+                        <img src="<?= e($media['url']) ?>" alt="<?= e('Fotografia rreth nesh ' . ($index + 1)) ?>" loading="lazy">
+                    <?php endif; ?>
+                </figure>
+            <?php endforeach; ?>
+        </div>
     </div>
     <article class="about-copy">
-        <p class="eyebrow">Historia jonë</p>
-        <h2>Një ide e thjeshtë: zgjedhje më e lehtë për rutinën tënde.</h2>
-        <p><?= e($storeName) ?> lindi nga dëshira për t’i bërë më të lehta zbulimin dhe porositjen e produkteve bimore dhe të kujdesit personal. Në katalog gjen kategori të ndryshme, nga çajrat e vajrat esencialë te vitaminat, suplementet dhe produktet për lëkurën e flokët.</p>
-        <p>Ne besojmë se një përzgjedhje e mirë fillon me informacion të kuptueshëm. Prandaj synojmë t’i paraqesim produktet, çmimet dhe disponueshmërinë në mënyrë të qartë, që secili të mund të zgjedhë sipas preferencave dhe nevojave të veta.</p>
-        <h3>Përkushtimi ynë</h3>
-        <p>Të ofrojmë një përvojë të kujdesshme online, me komunikim të drejtpërdrejtë dhe mundësi për ta përcjellë porosinë pas regjistrimit.</p>
-        <h3>Çfarë vlerësojmë</h3>
-        <ul><li>Përzgjedhje të orientuar te përbërësit me bazë bimore dhe kujdesi personal.</li><li>Informacion të qartë për produktet, çmimet dhe porositë.</li><li>Mbështetje të sjellshme para dhe pas blerjes.</li></ul>
+        <p class="eyebrow" data-design-content="about.story_eyebrow"><?= e($aboutContent['story_eyebrow']) ?></p>
+        <h2 data-design-content="about.story_title"><?= e($aboutContent['story_title']) ?></h2>
+        <p data-design-content="about.story_paragraph_one"><?= e($aboutContent['story_paragraph_one']) ?></p>
+        <p data-design-content="about.story_paragraph_two"><?= e($aboutContent['story_paragraph_two']) ?></p>
+        <h3 data-design-content="about.commitment_title"><?= e($aboutContent['commitment_title']) ?></h3>
+        <p data-design-content="about.commitment_text"><?= e($aboutContent['commitment_text']) ?></p>
+        <h3 data-design-content="about.values_title"><?= e($aboutContent['values_title']) ?></h3>
+        <ul>
+            <li data-design-content="about.value_one"><?= e($aboutContent['value_one']) ?></li>
+            <li data-design-content="about.value_two"><?= e($aboutContent['value_two']) ?></li>
+            <li data-design-content="about.value_three"><?= e($aboutContent['value_three']) ?></li>
+        </ul>
     </article>
 </section>
 <section class="store-section about-education" data-reveal>
-    <p class="eyebrow">Informacion i përgjithshëm</p>
-    <h2>Zgjedh me informacion dhe kujdes</h2>
+    <p class="eyebrow" data-design-content="about.education_eyebrow"><?= e($aboutContent['education_eyebrow']) ?></p>
+    <h2 data-design-content="about.education_title"><?= e($aboutContent['education_title']) ?></h2>
     <div class="about-info-grid">
-        <article class="content-card">
-            <h3>Barna dhe medikamente</h3>
-            <p>Çdo produkt i kësaj kategorie duhet përdorur vetëm sipas etiketës dhe udhëzimit profesional. Nëse ke pyetje për përshtatshmërinë ose përdorimin, këshillohu me farmacistin apo mjekun.</p>
-        </article>
-        <article class="content-card">
-            <h3>Vitamina dhe suplemente</h3>
-            <p>Vitaminat dhe suplementet nuk e zëvendësojnë një dietë të larmishme dhe nuk janë të përshtatshme për secilin person. Përbërësit mund të ndërveprojnë me barna; lexo etiketën dhe kërko këshillë profesionale kur ke paqartësi.</p>
-        </article>
-        <article class="content-card">
-            <h3>Çajra dhe produkte bimore</h3>
-            <p>Çajrat dhe produktet bimore ndryshojnë sipas përbërjes dhe mënyrës së përdorimit. Lexo udhëzimet përkatëse; natyra bimore nuk garanton vetvetiu siguri apo rezultat të caktuar.</p>
-        </article>
-        <article class="content-card">
-            <h3>Vajra dhe kremra</h3>
-            <p>Vajrat dhe kremrat mund të jenë pjesë e rutinës së kujdesit personal. Ndiq udhëzimet në etiketë, provo produktet sipas rekomandimit të tyre dhe ndërprite përdorimin nëse shfaqet irritim.</p>
-        </article>
+        <?php foreach ($educationCards as $index => $card): ?>
+            <article class="content-card">
+                <h3 data-design-content="<?= e('about.education_' . ['one', 'two', 'three', 'four'][$index] . '_title') ?>"><?= e($card['title']) ?></h3>
+                <p data-design-content="<?= e('about.education_' . ['one', 'two', 'three', 'four'][$index] . '_text') ?>"><?= e($card['text']) ?></p>
+            </article>
+        <?php endforeach; ?>
     </div>
 </section>
 <aside class="notice product-info-note" role="note" data-reveal>

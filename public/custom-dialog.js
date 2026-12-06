@@ -1,4 +1,97 @@
 (() => {
+    const actionScrollKey = 'herbabloom:action-scroll';
+
+    const canPreserveFormScroll = (form, submitter = null) => {
+        const method = submitter?.getAttribute('formmethod') || form.method;
+        const target = submitter?.getAttribute('formtarget') || form.target;
+        if (method.toLowerCase() === 'dialog' || (target && target.toLowerCase() !== '_self')) {
+            return false;
+        }
+
+        try {
+            return new URL(form.action || window.location.href, window.location.href).origin
+                === window.location.origin;
+        } catch (error) {
+            console.warn('HerbaBloom could not check the form destination for scroll preservation.', error);
+            return false;
+        }
+    };
+
+    const saveActionScroll = (form, submitter = null) => {
+        if (!canPreserveFormScroll(form, submitter)) {
+            return;
+        }
+
+        const saved = {
+            path: window.location.pathname,
+            x: window.scrollX,
+            y: window.scrollY,
+            savedAt: Date.now(),
+        };
+        try {
+            sessionStorage.setItem(actionScrollKey, JSON.stringify(saved));
+        } catch (error) {
+            console.warn('HerbaBloom could not save the page position before a form action.', error);
+            return;
+        }
+
+        window.setTimeout(() => {
+            try {
+                const pending = JSON.parse(sessionStorage.getItem(actionScrollKey) || 'null');
+                if (pending?.savedAt === saved.savedAt) {
+                    sessionStorage.removeItem(actionScrollKey);
+                }
+            } catch (error) {
+                console.warn('HerbaBloom could not clear an unused saved page position.', error);
+            }
+        }, 120_000);
+    };
+
+    const restoreActionScroll = () => {
+        let saved;
+        try {
+            saved = JSON.parse(sessionStorage.getItem(actionScrollKey) || 'null');
+            sessionStorage.removeItem(actionScrollKey);
+        } catch (error) {
+            console.warn('HerbaBloom could not restore the page position after a form action.', error);
+            return;
+        }
+
+        if (
+            !saved
+            || saved.path !== window.location.pathname
+            || !Number.isFinite(Number(saved.savedAt))
+            || Date.now() - Number(saved.savedAt) > 120_000
+            || !Number.isFinite(Number(saved.x))
+            || !Number.isFinite(Number(saved.y))
+        ) {
+            return;
+        }
+
+        window.scrollTo(Number(saved.x), Number(saved.y));
+    };
+
+    restoreActionScroll();
+
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (event.defaultPrevented || !(form instanceof HTMLFormElement)) {
+            return;
+        }
+        saveActionScroll(form, event.submitter);
+    });
+
+    document.addEventListener('change', (event) => {
+        const control = event.target;
+        if (
+            control instanceof HTMLSelectElement
+            && control.form
+            && /\.form\.submit\s*\(/i.test(control.getAttribute('onchange') || '')
+        ) {
+            saveActionScroll(control.form);
+        }
+    }, true);
+
     const iconFor = (type) => ({
         success: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.2a8 8 0 1 1-8-8"/><path d="m8.5 11.5 2.3 2.3 5-5.3"/></svg>',
         error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/></svg>',

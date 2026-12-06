@@ -9,6 +9,22 @@ function hb_design_defaults(): array
     $defaultHeroVideo = is_file(dirname(__DIR__) . '/web-images/hero-slide-1.mp4')
         ? app_url('/web-images/hero-slide-1.mp4')
         : '';
+    $homeGallery = [];
+    foreach (glob(dirname(__DIR__) . '/web-images/ballina*.jpg') ?: [] as $imagePath) {
+        $imageName = basename($imagePath);
+        if (!preg_match('/^ballina(?:\.(\d+)|(\d+)\.)\.jpg$/i', $imageName, $matches)) {
+            continue;
+        }
+        $homeGallery[] = [
+            'number' => (int) (($matches[1] ?? '') !== '' ? $matches[1] : ($matches[2] ?? 0)),
+            'url' => app_url('/web-images/' . rawurlencode($imageName)),
+        ];
+    }
+    usort($homeGallery, static fn(array $left, array $right): int => $left['number'] <=> $right['number']);
+    $homeGallery = array_column($homeGallery, 'url');
+    $aboutImage = is_file(dirname(__DIR__) . '/web-images/about-herbabloom.jpg')
+        ? app_url('/web-images/about-herbabloom.jpg')
+        : '';
     return [
         'palette' => [
             'preset' => 'original',
@@ -88,6 +104,51 @@ function hb_design_defaults(): array
             'text_color' => '#30362e',
             'button_text' => 'Shfleto katalogun',
             'button_url' => app_url('/web/produktet.php'),
+        ],
+        'content' => [
+            'home' => [
+                'gallery' => $homeGallery,
+                'gallery_eyebrow' => 'Përzgjedhje vizuale',
+                'gallery_title' => 'Galeria e ballinës',
+                'categories_eyebrow' => 'Nis nga ajo që po kërkon',
+                'categories_title' => 'Eksploro kategoritë',
+                'category_texts' => [
+                    'barna-dhe-medikamente' => 'Shfleto produktet e kësaj kategorie dhe kontrollo gjithmonë etiketën dhe udhëzimet përkatëse.',
+                    'cajra-bimore' => 'Zgjedhje çajrash për t’i përfshirë sipas dëshirës në rutinën tënde të përditshme.',
+                    'kremra-salca-bimore' => 'Produkte për kujdesin e lëkurës, të përdorura sipas përbërjes dhe udhëzimeve të etiketës.',
+                    'vajra-esenciale' => 'Vajra aromatikë për përdorim të kujdesshëm dhe sipas udhëzimeve të produktit.',
+                ],
+                'banner_eyebrow' => 'Përbërës me bazë bimore',
+                'banner_title' => 'Kujdes që gjen vend në rutinën tënde.',
+                'banner_description' => 'Lexo përshkrimet e produkteve dhe zgjidh me kujdes sipas preferencave dhe nevojave të tua.',
+                'banner_button' => 'Eksploro katalogun',
+            ],
+            'about' => [
+                'gallery' => $aboutImage !== '' ? [$aboutImage] : [],
+                'intro_eyebrow' => 'Njihu me HerbaBloom',
+                'intro_title' => 'Kujdes i përditshëm, i zgjedhur me vëmendje.',
+                'intro_description' => 'Një dyqan online për produkte me përbërës me bazë bimore, mirëqenie dhe kujdes personal.',
+                'story_eyebrow' => 'Historia jonë',
+                'story_title' => 'Një ide e thjeshtë: zgjedhje më e lehtë për rutinën tënde.',
+                'story_paragraph_one' => 'HerbaBloom lindi nga dëshira për t’i bërë më të lehta zbulimin dhe porositjen e produkteve bimore dhe të kujdesit personal. Në katalog gjen kategori të ndryshme, nga çajrat e vajrat esencialë te vitaminat, suplementet dhe produktet për lëkurën e flokët.',
+                'story_paragraph_two' => 'Ne besojmë se një përzgjedhje e mirë fillon me informacion të kuptueshëm. Prandaj synojmë t’i paraqesim produktet, çmimet dhe disponueshmërinë në mënyrë të qartë, që secili të mund të zgjedhë sipas preferencave dhe nevojave të veta.',
+                'commitment_title' => 'Përkushtimi ynë',
+                'commitment_text' => 'Të ofrojmë një përvojë të kujdesshme online, me komunikim të drejtpërdrejtë dhe mundësi për ta përcjellë porosinë pas regjistrimit.',
+                'values_title' => 'Çfarë vlerësojmë',
+                'value_one' => 'Përzgjedhje të orientuar te përbërësit me bazë bimore dhe kujdesi personal.',
+                'value_two' => 'Informacion të qartë për produktet, çmimet dhe porositë.',
+                'value_three' => 'Mbështetje të sjellshme para dhe pas blerjes.',
+                'education_eyebrow' => 'Informacion i përgjithshëm',
+                'education_title' => 'Zgjedh me informacion dhe kujdes',
+                'education_one_title' => 'Barna dhe medikamente',
+                'education_one_text' => 'Çdo produkt i kësaj kategorie duhet përdorur vetëm sipas etiketës dhe udhëzimit profesional. Nëse ke pyetje për përshtatshmërinë ose përdorimin, këshillohu me farmacistin apo mjekun.',
+                'education_two_title' => 'Vitamina dhe suplemente',
+                'education_two_text' => 'Vitaminat dhe suplementet nuk e zëvendësojnë një dietë të larmishme dhe nuk janë të përshtatshme për secilin person. Përbërësit mund të ndërveprojnë me barna; lexo etiketën dhe kërko këshillë profesionale kur ke paqartësi.',
+                'education_three_title' => 'Çajra dhe produkte bimore',
+                'education_three_text' => 'Çajrat dhe produktet bimore ndryshojnë sipas përbërjes dhe mënyrës së përdorimit. Lexo udhëzimet përkatëse; natyra bimore nuk garanton vetvetiu siguri apo rezultat të caktuar.',
+                'education_four_title' => 'Vajra dhe kremra',
+                'education_four_text' => 'Vajrat dhe kremrat mund të jenë pjesë e rutinës së kujdesit personal. Ndiq udhëzimet në etiketë, provo produktet sipas rekomandimit të tyre dhe ndërprite përdorimin nëse shfaqet irritim.',
+            ],
         ],
         'header' => [
             'opacity' => 96,
@@ -327,8 +388,8 @@ function hb_design_css(array $design): string
         . '.hero-slider{min-height:var(--design-hero-height);max-height:var(--design-hero-max-height);width:var(--design-hero-width);margin-inline:auto}'
         . '.hero-slide,.hero-slide.is-active{min-height:var(--design-hero-min-height)}'
         . '.hero-copy{padding:var(--design-hero-padding);color:var(--design-hero-text);font-family:var(--sans)}'
-        . '.hero-copy h1{font-family:var(--design-hero-title-font);color:var(--design-hero-text);font-size:var(--design-heading-size)}'
-        . '.hero-copy p{color:var(--design-hero-text)}'
+        . '.hero-slider .hero-copy h1,.hero-slider .hero-copy .eyebrow,.hero-slider .hero-copy>p:not(.eyebrow){color:var(--design-hero-text)}'
+        . '.hero-copy h1{font-family:var(--design-hero-title-font);font-size:var(--design-heading-size)}'
         . '.hero-visual::after{content:"";position:absolute;inset:0;pointer-events:none;background:var(--design-hero-overlay)}'
         . '.hero-visual img,.hero-visual video{object-position:var(--design-hero-position)}'
         . '.hero-visual .hero-video-poster{z-index:0;object-fit:cover;padding:0}'
@@ -472,6 +533,70 @@ function hb_design_validate(array $input): array
             throw new DomainException('Teksti ose lidhja e Hero Section nuk është e vlefshme.');
         }
         hb_design_set($result, $path, trim($value));
+    }
+
+    $contentTextLimits = [
+        'content.home.gallery_eyebrow' => 100,
+        'content.home.gallery_title' => 180,
+        'content.home.categories_eyebrow' => 100,
+        'content.home.categories_title' => 180,
+        'content.home.banner_eyebrow' => 100,
+        'content.home.banner_title' => 180,
+        'content.home.banner_description' => 800,
+        'content.home.banner_button' => 60,
+        'content.about.intro_eyebrow' => 100,
+        'content.about.intro_title' => 180,
+        'content.about.intro_description' => 800,
+        'content.about.story_eyebrow' => 100,
+        'content.about.story_title' => 220,
+        'content.about.story_paragraph_one' => 1200,
+        'content.about.story_paragraph_two' => 1200,
+        'content.about.commitment_title' => 120,
+        'content.about.commitment_text' => 800,
+        'content.about.values_title' => 120,
+        'content.about.value_one' => 500,
+        'content.about.value_two' => 500,
+        'content.about.value_three' => 500,
+        'content.about.education_eyebrow' => 100,
+        'content.about.education_title' => 180,
+        'content.about.education_one_title' => 120,
+        'content.about.education_one_text' => 1200,
+        'content.about.education_two_title' => 120,
+        'content.about.education_two_text' => 1200,
+        'content.about.education_three_title' => 120,
+        'content.about.education_three_text' => 1200,
+        'content.about.education_four_title' => 120,
+        'content.about.education_four_text' => 1200,
+    ];
+    foreach (['barna-dhe-medikamente', 'cajra-bimore', 'kremra-salca-bimore', 'vajra-esenciale'] as $slug) {
+        $contentTextLimits['content.home.category_texts.' . $slug] = 500;
+    }
+    foreach ($contentTextLimits as $path => $maximumLength) {
+        $value = hb_design_input($input, $path, hb_design_get($defaults, $path));
+        if (!is_string($value) || strlen($value) > $maximumLength
+            || ($path === 'content.home.banner_button' && trim($value) === '')) {
+            throw new DomainException('Njëri nga tekstet ose përshkrimet e faqes është i pavlefshëm.');
+        }
+        hb_design_set($result, $path, trim($value));
+    }
+
+    foreach (['home', 'about'] as $section) {
+        $path = 'content.' . $section . '.gallery';
+        $gallery = hb_design_input($input, $path, hb_design_get($defaults, $path));
+        if (!is_array($gallery) || count($gallery) > 24) {
+            throw new DomainException('Galeria mund të përmbajë maksimumi 24 fotografi ose video.');
+        }
+        $validatedGallery = [];
+        foreach ($gallery as $mediaUrl) {
+            if (!is_string($mediaUrl)
+                || (!hb_design_valid_image_url($mediaUrl) && !hb_design_valid_video_url($mediaUrl))) {
+                throw new DomainException('Një fotografi ose video e galerisë nuk është e vlefshme.');
+            }
+            if ($mediaUrl !== '' && !in_array($mediaUrl, $validatedGallery, true)) {
+                $validatedGallery[] = $mediaUrl;
+            }
+        }
+        hb_design_set($result, $path, $validatedGallery);
     }
 
     foreach ([

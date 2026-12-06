@@ -7,9 +7,62 @@
 
     const initialConfig = JSON.parse(form.dataset.initialConfig || '{}');
     const defaultConfig = JSON.parse(form.dataset.defaultConfig || '{}');
+    const mediaDialog = document.querySelector('[data-design-media-dialog]');
+    const mediaDialogImage = mediaDialog?.querySelector('[data-design-media-dialog-image]');
+    const mediaDialogVideo = mediaDialog?.querySelector('[data-design-media-dialog-video]');
+    const mediaDialogClose = mediaDialog?.querySelector('[data-design-media-close]');
     const actionInput = form.querySelector('[data-design-action]');
     const message = form.querySelector('[data-design-message]');
     const designPreviewUrls = new Map();
+    const designPreviewMimeTypes = new Map();
+    const designBaseValues = new Map(
+        [...form.querySelectorAll('[data-design-value][data-design-path]')]
+            .map((control) => [control.dataset.designPath, control.value]),
+    );
+    const contentPreviewUrls = new Map();
+    if (mediaDialog instanceof HTMLDialogElement
+        && mediaDialogImage instanceof HTMLImageElement
+        && mediaDialogVideo instanceof HTMLVideoElement
+    ) {
+        form.querySelectorAll('[data-content-media-list]').forEach((list) => {
+            list.addEventListener('click', (event) => {
+                const trigger = event.target instanceof Element
+                    ? event.target.closest('[data-design-media-open]')
+                    : null;
+                if (!(trigger instanceof HTMLButtonElement)) {
+                    return;
+                }
+
+                const url = trigger.dataset.mediaUrl;
+                if (!url) {
+                    return;
+                }
+                const isVideo = trigger.dataset.mediaType === 'video';
+                mediaDialogImage.hidden = isVideo;
+                mediaDialogVideo.hidden = !isVideo;
+                if (isVideo) {
+                    mediaDialogVideo.src = url;
+                    mediaDialogVideo.load();
+                } else {
+                    mediaDialogImage.src = url;
+                }
+                mediaDialog.showModal();
+            });
+        });
+        mediaDialogClose?.addEventListener('click', () => mediaDialog.close());
+        mediaDialog.addEventListener('click', (event) => {
+            if (event.target === mediaDialog) {
+                mediaDialog.close();
+            }
+        });
+        mediaDialog.addEventListener('close', () => {
+            mediaDialogVideo.pause();
+            mediaDialogVideo.removeAttribute('src');
+            mediaDialogVideo.load();
+            mediaDialogImage.removeAttribute('src');
+        });
+    }
+
     const publishDialog = document.querySelector('[data-design-publish-dialog]');
     const publishCancel = publishDialog?.querySelector('[data-design-publish-cancel]');
     const publishConfirm = publishDialog?.querySelector('[data-design-publish-confirm]');
@@ -106,6 +159,24 @@
             }
             setValue(config, path, value);
         }
+        for (const section of ['home', 'about']) {
+            const removedIndexes = new Set(
+                [...form.querySelectorAll(`[data-content-remove="${section}"]:checked`)]
+                    .map((control) => control.dataset.contentMediaIndex),
+            );
+            const savedMedia = [...form.querySelectorAll(`[data-content-gallery-item="${section}"]`)]
+                .filter((control) => !removedIndexes.has(control.dataset.contentMediaIndex))
+                .map((control) => control.value);
+            const previewMedia = contentPreviewUrls.get(section) || [];
+            setValue(config, `content.${section}.gallery`, [
+                ...savedMedia,
+                ...previewMedia.map((media) => ({ url: media.url, type: media.type })),
+            ]);
+        }
+        const heroVideoMime = designPreviewMimeTypes.get('hero.video_url');
+        if (heroVideoMime) {
+            setValue(config, 'hero.video_mime', heroVideoMime);
+        }
         return config;
     };
 
@@ -134,7 +205,7 @@
         }
         try {
             const url = new URL(value, window.location.origin);
-            if (!video && url.protocol === 'blob:' && url.origin === window.location.origin) {
+            if (url.protocol === 'blob:' && url.origin === window.location.origin) {
                 return url.href;
             }
             if (!['http:', 'https:'].includes(url.protocol)) {
@@ -217,6 +288,44 @@
         });
     });
 
+    form.querySelectorAll('[data-content-upload]').forEach((upload) => {
+        upload.addEventListener('change', () => {
+            if (!(upload instanceof HTMLInputElement)) {
+                return;
+            }
+            const section = upload.dataset.contentUpload;
+            for (const media of contentPreviewUrls.get(section) || []) {
+                URL.revokeObjectURL(media.url);
+            }
+            const previews = [...(upload.files || [])].map((file) => ({
+                url: URL.createObjectURL(file),
+                type: file.type.startsWith('video/') ? 'video' : 'image',
+            }));
+            contentPreviewUrls.set(section, previews);
+            applyPreview();
+        });
+    });
+
+    form.addEventListener('submit', (event) => {
+        for (const section of ['home', 'about']) {
+            const removedIndexes = new Set(
+                [...form.querySelectorAll(`[data-content-remove="${section}"]:checked`)]
+                    .map((control) => control.dataset.contentMediaIndex),
+            );
+            const savedCount = [...form.querySelectorAll(`[data-content-gallery-item="${section}"]`)]
+                .filter((control) => !removedIndexes.has(control.dataset.contentMediaIndex)).length;
+            const upload = form.querySelector(`[data-content-upload="${section}"]`);
+            const selectedCount = upload instanceof HTMLInputElement ? upload.files?.length || 0 : 0;
+            if (savedCount + selectedCount > 24) {
+                event.preventDefault();
+                if (message) {
+                    message.textContent = 'Galeria mund të përmbajë maksimumi 24 fotografi ose video.';
+                }
+                return;
+            }
+        }
+    });
+
     form.querySelectorAll('[data-design-preset]').forEach((button) => {
         button.addEventListener('click', () => {
             const presetName = button.dataset.designPreset;
@@ -259,8 +368,10 @@
                 URL.revokeObjectURL(previewUrl);
                 designPreviewUrls.delete(path);
             }
+            designPreviewMimeTypes.delete(path);
             if (input instanceof HTMLInputElement) {
                 input.value = picker.value;
+                designBaseValues.set(path, picker.value);
                 applyPreview();
             }
         });
@@ -268,7 +379,7 @@
 
     form.querySelectorAll('[data-design-upload-path]').forEach((upload) => {
         upload.addEventListener('change', () => {
-            if (!(upload instanceof HTMLInputElement) || !upload.files?.[0]) {
+            if (!(upload instanceof HTMLInputElement)) {
                 return;
             }
             const path = upload.dataset.designUploadPath;
@@ -276,12 +387,30 @@
             if (!(input instanceof HTMLInputElement)) {
                 return;
             }
+            if (!upload.files?.[0]) {
+                const previousUrl = designPreviewUrls.get(path);
+                if (previousUrl) {
+                    URL.revokeObjectURL(previousUrl);
+                    designPreviewUrls.delete(path);
+                }
+                designPreviewMimeTypes.delete(path);
+                const picker = form.querySelector(`[data-design-media-picker="${path}"]`);
+                input.value = picker instanceof HTMLSelectElement && picker.value
+                    ? picker.value
+                    : designBaseValues.get(path) || '';
+                applyPreview();
+                return;
+            }
+            if (!designBaseValues.has(path)) {
+                designBaseValues.set(path, input.value);
+            }
             const previousUrl = designPreviewUrls.get(path);
             if (previousUrl) {
                 URL.revokeObjectURL(previousUrl);
             }
             const previewUrl = URL.createObjectURL(upload.files[0]);
             designPreviewUrls.set(path, previewUrl);
+            designPreviewMimeTypes.set(path, upload.files[0].type);
             input.value = previewUrl;
             const picker = form.querySelector(`[data-design-media-picker="${path}"]`);
             if (picker instanceof HTMLSelectElement) {
@@ -367,6 +496,22 @@
                     URL.revokeObjectURL(previewUrl);
                     designPreviewUrls.delete(upload.dataset.designUploadPath);
                 }
+                designPreviewMimeTypes.delete(upload.dataset.designUploadPath);
+            }
+        }
+        for (const upload of form.querySelectorAll('[data-content-upload]')) {
+            if (upload instanceof HTMLInputElement) {
+                upload.value = '';
+                const section = upload.dataset.contentUpload;
+                for (const media of contentPreviewUrls.get(section) || []) {
+                    URL.revokeObjectURL(media.url);
+                }
+                contentPreviewUrls.delete(section);
+            }
+        }
+        for (const control of form.querySelectorAll('[data-content-remove]')) {
+            if (control instanceof HTMLInputElement) {
+                control.checked = false;
             }
         }
         for (const control of form.querySelectorAll('[data-design-value]')) {
@@ -386,6 +531,9 @@
         for (const picker of form.querySelectorAll('[data-design-media-picker]')) {
             const current = getValue(config, picker.dataset.designMediaPicker);
             picker.value = [...picker.options].some((option) => option.value === current) ? current : '';
+        }
+        for (const control of form.querySelectorAll('[data-design-value][data-design-path]')) {
+            designBaseValues.set(control.dataset.designPath, control.value);
         }
         applyPreview();
     }

@@ -32,6 +32,40 @@ function hb_design_admin_image_picker(
     echo '</select></div>';
 }
 
+function hb_design_admin_gallery(string $section, array $gallery): void
+{
+    echo '<div class="design-media-list" data-content-media-list="' . e($section) . '">';
+    if ($gallery === []) {
+        echo '<p class="help">Nuk ka media të publikuara në këtë galeri.</p>';
+    }
+    foreach ($gallery as $index => $mediaUrl) {
+        if (!is_string($mediaUrl) || $mediaUrl === '') {
+            continue;
+        }
+        $isVideo = in_array(
+            strtolower(pathinfo((string) parse_url($mediaUrl, PHP_URL_PATH), PATHINFO_EXTENSION)),
+            ['mp4', 'webm'],
+            true
+        );
+        echo '<figure class="design-media-item">';
+        echo '<input type="hidden" name="design[content][' . e($section) . '][gallery][]" value="' . e($mediaUrl)
+            . '" data-content-gallery-item="' . e($section) . '" data-content-media-index="' . e((string) $index) . '">';
+        echo '<button class="design-media-open" type="button" data-design-media-open data-media-url="' . e($mediaUrl)
+            . '" data-media-type="' . ($isVideo ? 'video' : 'image') . '" aria-label="Shiko '
+            . ($isVideo ? 'videon' : 'fotografinë') . ' në madhësi të plotë">';
+        if ($isVideo) {
+            echo '<video src="' . e($mediaUrl) . '" muted playsinline preload="metadata"></video>';
+        } else {
+            echo '<img src="' . e($mediaUrl) . '" alt="" loading="lazy">';
+        }
+        echo '</button>';
+        echo '<label><input type="checkbox" name="content_remove[' . e($section) . '][]" value="' . e($mediaUrl)
+            . '" data-content-remove="' . e($section) . '" data-content-media-index="' . e((string) $index) . '"> Hiqe nga faqja</label>';
+        echo '</figure>';
+    }
+    echo '</div>';
+}
+
 function hb_design_admin_input(string $path, string $label, mixed $value, string $type = 'text', array $attributes = []): void
 {
     $id = 'design-' . str_replace('.', '-', $path);
@@ -57,6 +91,9 @@ function hb_design_admin_input(string $path, string $label, mixed $value, string
             . ' data-design-color-text data-design-path="' . e($path) . '" aria-label="' . e($label) . ' HEX">';
         echo '<input type="hidden" name="' . e($name) . '" value="' . e((string) $value) . '"'
             . ' data-design-value data-design-path="' . e($path) . '"></div>';
+    } elseif ($type === 'textarea') {
+        echo '<textarea id="' . e($id) . '" name="' . e($name) . '" data-design-value data-design-path="' . e($path)
+            . '"' . $attributeText . '>' . e((string) $value) . '</textarea>';
     } else {
         echo '<input id="' . e($id) . '" type="' . e($type) . '" name="' . e($name) . '" value="' . e((string) $value)
             . '" data-design-value data-design-path="' . e($path) . '"' . $attributeText . '>';
@@ -144,7 +181,7 @@ $designDefaultsJson = json_encode(
                 </div>
                 <nav class="design-section-nav" aria-label="Seksionet e dizajnit">
                     <a href="#design-palette">Tema dhe ngjyra</a><a href="#design-background">Sfondi</a>
-                    <a href="#design-typography">Teksti</a><a href="#design-products">Produktet</a>
+                    <a href="#design-content">Ballina dhe rreth nesh</a><a href="#design-typography">Tipografia</a><a href="#design-products">Produktet</a>
                     <a href="#design-hero">Ballina</a><a href="#design-header-footer">Header dhe footer</a>
                 </nav>
                 <div class="design-action-dock">
@@ -208,6 +245,71 @@ $designDefaultsJson = json_encode(
                     </div>
                 </fieldset>
 
+                <fieldset class="design-fieldset design-content-fieldset" id="design-content">
+                    <legend>Përmbajtja e faqes</legend>
+                    <p class="help design-content-intro">Ndrysho tekstet dhe mediat e ballinës ose faqes “Rreth nesh”. Zgjidh “Hiqe nga faqja” për median që nuk dëshiron më.</p>
+                    <div class="design-content-section">
+                        <h3>Ballina · Galeria dhe kategoritë</h3>
+                        <?php hb_design_admin_input('content.home.gallery_eyebrow', 'Nëntitulli i galerisë', $designDraft['content']['home']['gallery_eyebrow'], 'text', ['maxlength' => 100]); ?>
+                        <?php hb_design_admin_input('content.home.gallery_title', 'Titulli i galerisë', $designDraft['content']['home']['gallery_title'], 'text', ['maxlength' => 180]); ?>
+                        <div class="field"><label for="content-home-gallery">Shto foto/video në ballinë</label>
+                            <input id="content-home-gallery" type="file" name="content_uploads[home][]" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm" multiple data-content-upload="home">
+                            <p class="help">Zgjidh disa skedarë nga kompjuteri. Fotot deri në 8 MB, videot deri në 50 MB secila; maksimumi 24 media.</p>
+                        </div>
+                        <?php hb_design_admin_gallery('home', $designDraft['content']['home']['gallery']); ?>
+                        <?php hb_design_admin_input('content.home.categories_eyebrow', 'Nëntitulli i kategorive', $designDraft['content']['home']['categories_eyebrow'], 'text', ['maxlength' => 100]); ?>
+                        <?php hb_design_admin_input('content.home.categories_title', 'Titulli i kategorive', $designDraft['content']['home']['categories_title'], 'text', ['maxlength' => 180]); ?>
+                        <?php foreach ([
+                            'barna-dhe-medikamente' => 'Përshkrimi: Barna dhe medikamente',
+                            'cajra-bimore' => 'Përshkrimi: Çajra bimorë',
+                            'kremra-salca-bimore' => 'Përshkrimi: Kremra dhe salca',
+                            'vajra-esenciale' => 'Përshkrimi: Vajra esencialë',
+                        ] as $slug => $label): ?>
+                            <?php hb_design_admin_input('content.home.category_texts.' . $slug, $label, $designDraft['content']['home']['category_texts'][$slug], 'textarea', ['maxlength' => 500, 'rows' => 3]); ?>
+                        <?php endforeach; ?>
+                    </div>
+                    <div class="design-content-section">
+                        <h3>Ballina · Baneri informues</h3>
+                        <?php hb_design_admin_input('content.home.banner_eyebrow', 'Nëntitulli', $designDraft['content']['home']['banner_eyebrow'], 'text', ['maxlength' => 100]); ?>
+                        <?php hb_design_admin_input('content.home.banner_title', 'Titulli', $designDraft['content']['home']['banner_title'], 'text', ['maxlength' => 180]); ?>
+                        <?php hb_design_admin_input('content.home.banner_description', 'Përshkrimi', $designDraft['content']['home']['banner_description'], 'textarea', ['maxlength' => 800, 'rows' => 3]); ?>
+                        <?php hb_design_admin_input('content.home.banner_button', 'Teksti i butonit', $designDraft['content']['home']['banner_button'], 'text', ['maxlength' => 60]); ?>
+                    </div>
+                    <div class="design-content-section">
+                        <h3>Rreth nesh · Fotografi/video</h3>
+                        <div class="field"><label for="content-about-gallery">Shto foto/video te “Rreth nesh”</label>
+                            <input id="content-about-gallery" type="file" name="content_uploads[about][]" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm" multiple data-content-upload="about">
+                            <p class="help">Zgjidh disa fotografi ose video. Fotot deri në 8 MB, videot deri në 50 MB secila; maksimumi 24 media.</p>
+                        </div>
+                        <?php hb_design_admin_gallery('about', $designDraft['content']['about']['gallery']); ?>
+                    </div>
+                    <div class="design-content-section">
+                        <h3>Rreth nesh · Hyrja dhe historia</h3>
+                        <?php hb_design_admin_input('content.about.intro_eyebrow', 'Nëntitulli i hyrjes', $designDraft['content']['about']['intro_eyebrow'], 'text', ['maxlength' => 100]); ?>
+                        <?php hb_design_admin_input('content.about.intro_title', 'Titulli i hyrjes', $designDraft['content']['about']['intro_title'], 'text', ['maxlength' => 180]); ?>
+                        <?php hb_design_admin_input('content.about.intro_description', 'Përshkrimi i hyrjes', $designDraft['content']['about']['intro_description'], 'textarea', ['maxlength' => 800, 'rows' => 3]); ?>
+                        <?php hb_design_admin_input('content.about.story_eyebrow', 'Nëntitulli i historisë', $designDraft['content']['about']['story_eyebrow'], 'text', ['maxlength' => 100]); ?>
+                        <?php hb_design_admin_input('content.about.story_title', 'Titulli i historisë', $designDraft['content']['about']['story_title'], 'text', ['maxlength' => 220]); ?>
+                        <?php hb_design_admin_input('content.about.story_paragraph_one', 'Historia · paragrafi 1', $designDraft['content']['about']['story_paragraph_one'], 'textarea', ['maxlength' => 1200, 'rows' => 4]); ?>
+                        <?php hb_design_admin_input('content.about.story_paragraph_two', 'Historia · paragrafi 2', $designDraft['content']['about']['story_paragraph_two'], 'textarea', ['maxlength' => 1200, 'rows' => 4]); ?>
+                        <?php hb_design_admin_input('content.about.commitment_title', 'Titulli i përkushtimit', $designDraft['content']['about']['commitment_title'], 'text', ['maxlength' => 120]); ?>
+                        <?php hb_design_admin_input('content.about.commitment_text', 'Përshkrimi i përkushtimit', $designDraft['content']['about']['commitment_text'], 'textarea', ['maxlength' => 800, 'rows' => 3]); ?>
+                        <?php hb_design_admin_input('content.about.values_title', 'Titulli i vlerave', $designDraft['content']['about']['values_title'], 'text', ['maxlength' => 120]); ?>
+                        <?php hb_design_admin_input('content.about.value_one', 'Vlera 1', $designDraft['content']['about']['value_one'], 'textarea', ['maxlength' => 500, 'rows' => 2]); ?>
+                        <?php hb_design_admin_input('content.about.value_two', 'Vlera 2', $designDraft['content']['about']['value_two'], 'textarea', ['maxlength' => 500, 'rows' => 2]); ?>
+                        <?php hb_design_admin_input('content.about.value_three', 'Vlera 3', $designDraft['content']['about']['value_three'], 'textarea', ['maxlength' => 500, 'rows' => 2]); ?>
+                    </div>
+                    <div class="design-content-section">
+                        <h3>Rreth nesh · Informacionet</h3>
+                        <?php hb_design_admin_input('content.about.education_eyebrow', 'Nëntitulli', $designDraft['content']['about']['education_eyebrow'], 'text', ['maxlength' => 100]); ?>
+                        <?php hb_design_admin_input('content.about.education_title', 'Titulli', $designDraft['content']['about']['education_title'], 'text', ['maxlength' => 180]); ?>
+                        <?php foreach (['one' => 'Barna dhe medikamente', 'two' => 'Vitamina dhe suplemente', 'three' => 'Çajra dhe produkte bimore', 'four' => 'Vajra dhe kremra'] as $number => $defaultTitle): ?>
+                            <?php hb_design_admin_input('content.about.education_' . $number . '_title', 'Titulli: ' . $defaultTitle, $designDraft['content']['about']['education_' . $number . '_title'], 'text', ['maxlength' => 120]); ?>
+                            <?php hb_design_admin_input('content.about.education_' . $number . '_text', 'Përshkrimi: ' . $defaultTitle, $designDraft['content']['about']['education_' . $number . '_text'], 'textarea', ['maxlength' => 1200, 'rows' => 4]); ?>
+                        <?php endforeach; ?>
+                    </div>
+                </fieldset>
+
                 <fieldset class="design-fieldset" id="design-typography">
                     <legend>Tipografia</legend>
                     <?php
@@ -254,6 +356,10 @@ $designDefaultsJson = json_encode(
                     <?php hb_design_admin_input('hero.padding', 'Hapësira e brendshme (px)', $designDraft['hero']['padding'], 'number', ['min' => 8, 'max' => 100]); ?>
                     <?php hb_design_admin_image_picker('hero.background_image', 'Fotografia e Hero Section', $designDraft['hero']['background_image'], 'design_hero_image', 'Zgjidh fotografi lokale për Hero', $designLocalImages); ?>
                     <?php hb_design_admin_input('hero.video_url', 'URL e videos (MP4/WebM)', $designDraft['hero']['video_url'], 'text', ['maxlength' => 2048]); ?>
+                    <div class="field"><label for="design-hero-video-upload">Ngarko video për Hero Section</label>
+                        <input id="design-hero-video-upload" type="file" name="design_hero_video" accept="video/mp4,video/webm" data-design-upload-path="hero.video_url">
+                        <p class="help">MP4 ose WebM; maksimumi 50 MB.</p>
+                    </div>
                     <div class="field"><label for="design-hero-video-local">Video lokale</label>
                         <select id="design-hero-video-local" data-design-media-picker="hero.video_url"><option value="">Zgjidh video lokale</option>
                             <?php foreach ($designLocalVideos as $url => $name): ?><option value="<?= e($url) ?>" <?= $designDraft['hero']['video_url'] === $url ? 'selected' : '' ?>><?= e($name) ?></option><?php endforeach; ?>
@@ -288,11 +394,17 @@ $designDefaultsJson = json_encode(
 
             </form>
 
+            <dialog class="design-media-dialog" data-design-media-dialog aria-label="Parapamja e medias">
+                <button class="design-media-dialog-close" type="button" data-design-media-close aria-label="Mbyll parapamjen">&times;</button>
+                <img data-design-media-dialog-image alt="" hidden>
+                <video data-design-media-dialog-video controls playsinline hidden></video>
+            </dialog>
+
             <dialog class="design-publish-dialog" data-design-publish-dialog aria-labelledby="design-publish-title">
                 <div class="design-publish-icon" aria-hidden="true"><i class="bi bi-globe2"></i></div>
                 <p class="eyebrow">HerbaBloom Visual Design Studio</p>
-                <h3 id="design-publish-title">Publiko dizajnin?</h3>
-                <p>Vizitorët e faqes do ta shohin menjëherë versionin e ri të dizajnit.</p>
+                <h3 id="design-publish-title">Publiko ndryshimet?</h3>
+                <p>Vizitorët e faqes do ta shohin menjëherë dizajnin, tekstet dhe mediat e përditësuara.</p>
                 <div class="design-publish-actions">
                     <button class="btn btn-outline-forest" type="button" data-design-publish-cancel>Anulo</button>
                     <button class="btn btn-forest" type="button" data-design-publish-confirm>Po, publikoje</button>

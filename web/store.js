@@ -36,26 +36,24 @@
             return;
         }
 
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-            const targetElement = saved.target
-                ? document.getElementById(saved.target)
-                : null;
-            let scrollTop = Number(saved.y);
+        const targetElement = saved.target
+            ? document.getElementById(saved.target)
+            : null;
+        let scrollTop = Number(saved.y);
 
-            if (targetElement) {
-                const stickyHeader = document.querySelector('.store-header');
-                const headerHeight = stickyHeader?.getBoundingClientRect().height || 0;
-                scrollTop = window.scrollY
-                    + targetElement.getBoundingClientRect().top
-                    - headerHeight
-                    - 14;
-            }
+        if (targetElement) {
+            const stickyHeader = document.querySelector('.store-header');
+            const headerHeight = stickyHeader?.getBoundingClientRect().height || 0;
+            scrollTop = window.scrollY
+                + targetElement.getBoundingClientRect().top
+                - headerHeight
+                - 14;
+        }
 
-            window.scrollTo(0, Math.max(0, scrollTop));
-        }));
+        window.scrollTo(0, Math.max(0, scrollTop));
     };
 
-    window.addEventListener('pageshow', restoreReturnScroll, { once: true });
+    restoreReturnScroll();
 
     const announcementBar = document.querySelector('.announcement-bar');
     const announcementTrack = announcementBar?.querySelector('.announcement-track');
@@ -659,7 +657,7 @@
             }
             try {
                 const url = new URL(value, window.location.origin);
-                if (!video && url.protocol === 'blob:' && url.origin === window.location.origin) {
+                if (url.protocol === 'blob:' && url.origin === window.location.origin) {
                     return url.href;
                 }
                 if (!['http:', 'https:'].includes(url.protocol)
@@ -690,6 +688,7 @@
             const typography = config.typography || {};
             const cards = config.cards || {};
             const hero = config.hero || {};
+            const content = config.content || {};
             const header = config.header || {};
             const footer = config.footer || {};
             const primary = safeColor(palette.primary, '#344a38');
@@ -854,7 +853,7 @@
                             }
                             if (videoSource.src !== videoUrl) {
                                 videoSource.src = videoUrl;
-                                videoSource.type = /\.webm$/i.test(new URL(videoUrl).pathname)
+                                videoSource.type = hero.video_mime === 'video/webm' || /\.webm$/i.test(new URL(videoUrl).pathname)
                                     ? 'video/webm'
                                     : 'video/mp4';
                                 video.load();
@@ -870,6 +869,71 @@
                         }
                     }
                 }
+            }
+
+            document.querySelectorAll('[data-design-content]').forEach((element) => {
+                const value = element.dataset.designContent.split('.')
+                    .reduce((current, key) => current && typeof current === 'object' ? current[key] : undefined, content);
+                if (typeof value === 'string') {
+                    element.textContent = value;
+                }
+            });
+
+            for (const section of ['home', 'about']) {
+                const gallery = document.querySelector(`[data-content-gallery-display="${section}"]`);
+                if (!(gallery instanceof HTMLElement)) {
+                    continue;
+                }
+                const items = Array.isArray(content[section]?.gallery) ? content[section].gallery : [];
+                gallery.replaceChildren();
+                if (section === 'home') {
+                    const homeSection = gallery.closest('[data-home-gallery]');
+                    if (homeSection instanceof HTMLElement) {
+                        homeSection.hidden = items.length === 0;
+                    }
+                }
+                if (section === 'about' && items.length === 0) {
+                    const placeholder = document.createElement('span');
+                    placeholder.className = 'image-placeholder';
+                    placeholder.setAttribute('role', 'img');
+                    placeholder.setAttribute('aria-label', 'Pamje ilustruese e HerbaBloom');
+                    placeholder.textContent = 'Kujdes i përzgjedhur me vëmendje';
+                    gallery.append(placeholder);
+                }
+                items.forEach((item, index) => {
+                    const mediaUrl = typeof item === 'string' ? item : item?.url;
+                    let mediaPath = '';
+                    if (typeof mediaUrl === 'string') {
+                        try {
+                            mediaPath = new URL(mediaUrl, window.location.origin).pathname;
+                        } catch {
+                            mediaPath = '';
+                        }
+                    }
+                    const isVideo = (typeof item === 'object' && item?.type === 'video')
+                        || /\.(mp4|webm)$/i.test(mediaPath);
+                    const source = safeMedia(mediaUrl, isVideo);
+                    if (!source) {
+                        return;
+                    }
+                    const figure = document.createElement('figure');
+                    figure.className = section === 'home' ? 'home-gallery-card' : 'about-media-card';
+                    const media = document.createElement(isVideo ? 'video' : 'img');
+                    media.setAttribute('aria-label', `${isVideo ? 'Videoja' : 'Fotografia'} ${section === 'home' ? 'e ballinës' : 'rreth nesh'} ${index + 1}`);
+                    if (isVideo) {
+                        media.src = source;
+                        media.controls = true;
+                        media.playsInline = true;
+                        media.preload = 'metadata';
+                    } else {
+                        media.src = source;
+                        media.alt = `${section === 'home' ? 'Fotografia e ballinës' : 'Fotografia rreth nesh'} ${index + 1}`;
+                        media.loading = 'lazy';
+                        media.decoding = 'async';
+                    }
+                    figure.append(media);
+                    gallery.append(figure);
+                });
             }
 
             root.dataset.designPreviewApplied = 'true';

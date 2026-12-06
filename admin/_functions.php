@@ -65,6 +65,59 @@ function admin_store_uploaded_image(mixed $file): ?string
     return 'web-images/' . $filename;
 }
 
+function admin_store_uploaded_media(mixed $file): ?string
+{
+    if ($file === null) {
+        return null;
+    }
+    if (!is_array($file)) {
+        throw new DomainException('Skedari i medias nuk është i vlefshëm.');
+    }
+
+    $uploadError = filter_var($file['error'] ?? UPLOAD_ERR_NO_FILE, FILTER_VALIDATE_INT);
+    if ($uploadError === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+    if ($uploadError !== UPLOAD_ERR_OK) {
+        $message = match ($uploadError) {
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'Skedari tejkalon madhësinë e lejuar nga serveri.',
+            UPLOAD_ERR_PARTIAL => 'Ngarkimi i skedarit nuk përfundoi. Provojeni përsëri.',
+            default => 'Skedari nuk u ngarkua. Provojeni përsëri.',
+        };
+        throw new DomainException($message);
+    }
+
+    $temporaryPath = $file['tmp_name'] ?? null;
+    if (!is_string($temporaryPath) || !is_uploaded_file($temporaryPath)) {
+        throw new DomainException('Skedari nuk u pranua si ngarkim i vlefshëm.');
+    }
+
+    $mimeType = (new finfo(FILEINFO_MIME_TYPE))->file($temporaryPath);
+    $imageTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+    if (is_string($mimeType) && in_array($mimeType, $imageTypes, true)) {
+        return admin_store_uploaded_image($file);
+    }
+
+    $allowedVideos = ['video/mp4' => 'mp4', 'video/webm' => 'webm'];
+    if (!is_string($mimeType) || !isset($allowedVideos[$mimeType])) {
+        throw new DomainException('Përdorni fotografi JPG, PNG, WebP, AVIF ose video MP4/WebM.');
+    }
+
+    $fileSize = filesize($temporaryPath);
+    if (!is_int($fileSize) || $fileSize < 1 || $fileSize > 50 * 1024 * 1024) {
+        throw new DomainException('Videoja duhet të jetë maksimumi 50 MB.');
+    }
+
+    $filename = bin2hex(random_bytes(16)) . '.' . $allowedVideos[$mimeType];
+    $destination = dirname(__DIR__) . '/web-images/' . $filename;
+    if (!move_uploaded_file($temporaryPath, $destination)) {
+        error_log('HerbaBloom could not store uploaded video in web-images.');
+        throw new DomainException('Videoja nuk u ruajt. Kontrolloni dosjen web-images dhe provoni përsëri.');
+    }
+
+    return 'web-images/' . $filename;
+}
+
 function csrf_field(): string
 {
     return '<input type="hidden" name="_csrf_token" value="' . e(csrf_token()) . '">';
@@ -205,6 +258,72 @@ function sync_dashboard_stock_notifications(PDO $pdo, array $stockAlerts): void
     }
 }
 
+function hb_action_scroll_head_guard(): void
+{
+    echo <<<'HTML'
+<script>
+(() => {
+    const now = Date.now();
+    const keys = [
+        ['herbabloom:action-scroll', 120_000],
+        ['herbabloom:return-scroll', 15 * 60 * 1000],
+    ];
+
+    try {
+        const pending = keys.some(([key, maxAge]) => {
+            const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+            const savedAt = Number(saved?.savedAt);
+            return saved
+                && saved.path === window.location.pathname
+                && Number.isFinite(Number(saved.y))
+                && Number.isFinite(savedAt)
+                && savedAt <= now
+                && now - savedAt <= maxAge;
+        });
+        if (!pending) {
+            return;
+        }
+
+        const root = document.documentElement;
+        const previousVisibility = {
+            value: root.style.getPropertyValue('visibility'),
+            priority: root.style.getPropertyPriority('visibility'),
+        };
+        const previousScrollRestoration = history.scrollRestoration;
+        history.scrollRestoration = 'manual';
+        root.style.setProperty('visibility', 'hidden', 'important');
+        window.__hbActionScrollGuard = { previousVisibility };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const guard = window.__hbActionScrollGuard;
+            if (!guard) {
+                return;
+            }
+            if (guard.previousVisibility.value) {
+                root.style.setProperty(
+                    'visibility',
+                    guard.previousVisibility.value,
+                    guard.previousVisibility.priority
+                );
+            } else {
+                root.style.removeProperty('visibility');
+            }
+            delete window.__hbActionScrollGuard;
+        }, { once: true });
+
+        window.addEventListener('pageshow', () => {
+            window.setTimeout(() => {
+                history.scrollRestoration = previousScrollRestoration;
+            }, 500);
+        }, { once: true });
+    } catch (error) {
+        console.warn('HerbaBloom could not prepare scroll restoration before rendering.', error);
+    }
+})();
+</script>
+HTML;
+}
+
 function admin_header(string $title): void
 {
     $pageTitle = e($title);
@@ -241,10 +360,11 @@ function admin_header(string $title): void
     echo '<meta name="viewport" content="width=device-width, initial-scale=1">';
     echo '<meta name="theme-color" content="#344a38">';
     echo '<title>' . $pageTitle . ' · HerbaBloom</title>';
+    hb_action_scroll_head_guard();
     echo '<link rel="icon" type="image/svg+xml" href="' . e(app_url('/web-images/herbabloom-favicon.svg')) . '">';
     echo '<link rel="preconnect" href="https://fonts.googleapis.com">';
     echo '<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">';
-    echo '<link rel="stylesheet" href="' . e(app_url('/admin/style.css?v=16')) . '">';
+    echo '<link rel="stylesheet" href="' . e(app_url('/admin/style.css?v=20')) . '">';
     echo '<link rel="stylesheet" href="' . e(app_url('/admin/intelligence.css?v=4')) . '"></head><body>';
     echo '<div class="app-shell">';
     require __DIR__ . '/sidebar.php';

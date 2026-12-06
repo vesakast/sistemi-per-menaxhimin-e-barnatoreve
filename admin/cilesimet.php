@@ -68,15 +68,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'design_background_image' => ['background', 'image'],
                 'design_hero_image' => ['hero', 'background_image'],
                 'design_hero_poster' => ['hero', 'poster'],
+                'design_hero_video' => ['hero', 'video_url'],
             ];
             foreach ($designUploads as $field => [$section, $key]) {
-                $uploadedImage = admin_store_uploaded_image($_FILES[$field] ?? null);
-                if ($uploadedImage !== null) {
-                    $segments = explode('/', $uploadedImage);
+                $uploadedMedia = $field === 'design_hero_video'
+                    ? admin_store_uploaded_media($_FILES[$field] ?? null)
+                    : admin_store_uploaded_image($_FILES[$field] ?? null);
+                if ($uploadedMedia !== null) {
+                    $segments = explode('/', $uploadedMedia);
                     $designInput[$section][$key] = app_url(
                         '/' . implode('/', array_map('rawurlencode', $segments))
                     );
                 }
+            }
+            $contentUploads = $_FILES['content_uploads'] ?? null;
+            foreach (['home', 'about'] as $gallerySection) {
+                $gallery = $designInput['content'][$gallerySection]['gallery'] ?? [];
+                if (!is_array($gallery)) {
+                    throw new DomainException('Lista e fotografive dhe videove nuk është e vlefshme.');
+                }
+                $removedMedia = $_POST['content_remove'][$gallerySection] ?? [];
+                if (!is_array($removedMedia)) {
+                    throw new DomainException('Përzgjedhja e medias për heqje nuk është e vlefshme.');
+                }
+                $gallery = array_values(array_filter(
+                    $gallery,
+                    static fn(mixed $mediaUrl): bool => !in_array($mediaUrl, $removedMedia, true)
+                ));
+
+                $pendingUploads = [];
+                if ($contentUploads !== null) {
+                    if (!is_array($contentUploads) || !is_array($contentUploads['name'][$gallerySection] ?? null)) {
+                        throw new DomainException('Skedarët e medias nuk u dërguan në formatin e pritur.');
+                    }
+                    foreach (array_keys($contentUploads['name'][$gallerySection]) as $index) {
+                        $file = [];
+                        foreach (['name', 'type', 'tmp_name', 'error', 'size'] as $property) {
+                            $file[$property] = $contentUploads[$property][$gallerySection][$index] ?? null;
+                        }
+                        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                            $pendingUploads[] = $file;
+                        }
+                    }
+                }
+                if (count($gallery) + count($pendingUploads) > 24) {
+                    throw new DomainException('Galeria mund të përmbajë maksimumi 24 fotografi ose video.');
+                }
+                foreach ($pendingUploads as $file) {
+                    $uploadedMedia = admin_store_uploaded_media($file);
+                    if ($uploadedMedia !== null) {
+                        $segments = explode('/', $uploadedMedia);
+                        $gallery[] = app_url(
+                            '/' . implode('/', array_map('rawurlencode', $segments))
+                        );
+                    }
+                }
+                $designInput['content'][$gallerySection]['gallery'] = $gallery;
             }
             $design = hb_design_validate($designInput);
             $designJson = json_encode($design, JSON_THROW_ON_ERROR);
