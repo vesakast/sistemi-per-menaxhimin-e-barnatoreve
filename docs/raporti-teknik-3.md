@@ -176,3 +176,13 @@ Funksionet ekzistuese në panel dhe në web i kam testuar manualisht. Demonstrim
 **Punë e mbetur për prezantimin/dorëzimin:** zhvillo demonstrimin live me profesorin gjatë prezantimit dhe konfirmo tekstet e pretendimet për biznesin. Udhëzuesi kërkon demonstrim praktik dhe evidencë konkrete të testimit; pamjet e ekranit nuk janë kërkesë e veçantë dhe nuk e zëvendësojnë demonstrimin. Asetet vizuale janë për përdorim lokal; për publikimin e tyre në GitHub duhen përdorur vetëm skedarë që ke të drejtë t'i shpërndash. Aplikacioni ekzekutohet lokalisht dhe udhëzimet e README-së përshkruajnë këtë mënyrë; nëse deployment-i publik nuk është i mundur, udhëzuesi kërkon ekzekutim të riprodhueshëm.
 
 Raportet 1–4 dhe ndryshimet e ridizajnit janë të pranishme në repository. Udhëzuesi kërkon evidencë testimi, kontrolle sigurie/konfigurimi dhe demonstrim praktik. Funksionet në panel dhe web i kam testuar manualisht; demonstrimi live me profesorin do të zhvillohet në prezantim. Raporti Teknik 4 përmbledh rastet dhe rezultatet e testimit; regjistri hap pas hapi i disa testeve manuale mbetet për t'u plotësuar. Aplikacioni aktualisht ekzekutohet lokalisht; nëse deployment-i publik nuk është i mundur, udhëzuesi kërkon udhëzime të qarta e të riprodhueshme për ekzekutim.
+
+## Shtesë për implementimin e kalendarit
+
+Faqja admin/kalendari.php është e arritshme për adminin, farmacistin dhe kurierin nga paneli dhe nga Porositë aktive. admin/_delivery_calendar.php planifikon porositë e krijuara online, manualisht dhe përmes API-së. Grupet automatike nisin nga pesë porosi për qytet; kapaciteti është dhjetë porosi për kurier në ditë. Grupet më të vogla caktohen manualisht.
+
+Kurieri sheh vetëm kalendarin e vet dhe mund ta zhvendosë një dërgesë të ardhshme një herë në një ditë të lirë. Arsyeja ruhet dhe i shfaqet adminit e farmacistit. Dita e re kyçet.
+
+## Shtesë për navigimin dhe animacionet
+
+Header-i i panelit përfshin butonin Shko në web për të gjitha rolet. Filtrimi i njoftimeve të kurierit përfshin vetëm njoftimet e porosive, ndërsa admini dhe farmacisti ruajnë njoftimet ekzistuese. Numrat në Dashboard, Raporte dhe të gjitha faqet e Intelligence Center paraqiten pa animacion numerik.

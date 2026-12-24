@@ -61,3 +61,11 @@ README-ja jep hapat lokalë me PHP 8.1+, MySQL 8, Composer, skemën/migrimet, ka
 **Punët e mbetura para prezantimit final:**
 
 - Kryej demonstrimin live me profesorin gjatë prezantimit.
+
+## Shtesë e verifikimit të kalendarit, 24 dhjetor 2026
+
+Sintaksa PHP e skedarëve të prekur kaloi kontrollin php -l dhe git diff --check nuk raportoi gabime. Migrimi 007_delivery_calendar.sql u ekzekutua në HeidiSQL te herbabloom_db; pesë query përfunduan me zero paralajmërime. Nuk u krye testim vizual ose testim nga fillimi në fund i planifikimit, kapacitetit dhe ndryshimit të datës.
+
+## Shtesë e verifikimit të header-it dhe animacioneve
+
+Kontrolli sintaksor PHP mbuloi admin/_functions.php, admin/shitjet.php, admin/kalendari.php, admin/_delivery_calendar.php, api/index.php dhe web/checkout.php. Testim vizual i butonit në header, filtrimit të njoftimeve ose çaktivizimit të animacioneve nuk është kryer.

@@ -45,6 +45,7 @@ $pagePermissions = [
     'dashboard.php' => ['admin', 'farmacist'],
     'produkte.php' => ['admin', 'farmacist'],
     'shitjet.php' => ['admin', 'farmacist', 'kurier'],
+    'kalendari.php' => ['admin', 'farmacist', 'kurier'],
     'historiku.php' => ['admin', 'farmacist', 'kurier'],
     'raportet.php' => ['admin'],
     'mesazhet.php' => ['admin', 'farmacist'],

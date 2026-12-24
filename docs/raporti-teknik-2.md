@@ -177,3 +177,7 @@ Kërkesat GET të listuara u përsëritën në Laragon dhe nuk krijuan porosi ap
 5. Me llogari testuese, demonstro OTP dhe rrjedhën e porosisë pa ndryshuar të dhëna reale.
 
 Skema dhe disa faza të projektit janë versionuara në GitHub, por historia nuk dokumenton çdo fazë të implementimit. Importimi i skemës dhe demonstrimi i rrjedhave reale duhet të verifikohen veçmas sipas udhëzuesit të kursit.
+
+## Shtesë për migrimin e kalendarit
+
+Migrimi 007_delivery_calendar.sql krijon me_kalendar_dite, me_kalendar_porosi dhe me_kalendar_lock. Tabelat lidhin ditët e kurierit me porositë, ruajnë arsyet e ndryshimit të datës dhe koordinojnë caktimet paralele. Krijimi përdor CREATE TABLE IF NOT EXISTS dhe INSERT IGNORE.

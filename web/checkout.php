@@ -169,6 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             )->execute([$orderId, 'Në pritje', 'Porosi e re nga dyqani online']);
             insert_admin_notification($pdo, 'porosi', 'Porosi e re online', "U regjistrua porosia {$trackingCode}.", 'te_gjithe', 'porosi', $orderId);
             $pdo->commit();
+            hb_delivery_try_plan($pdo);
             $_SESSION['cart'] = [];
             $_SESSION['bundle_cart'] = [];
             redirect('/web/gjurmo.php?code=' . rawurlencode($trackingCode) . '&created=1');

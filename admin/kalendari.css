@@ -1,0 +1,32 @@
+.delivery-layout{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(250px,1fr);gap:18px;align-items:start}
+.delivery-layout:has(>.delivery-main:only-child){grid-template-columns:minmax(0,1fr)}
+.delivery-layout>.panel{min-width:0;margin-bottom:0}
+.delivery-toolbar,.delivery-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.delivery-toolbar{justify-content:space-between;margin-bottom:16px}
+.delivery-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.delivery-weekday,.delivery-cell,.delivery-blank{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;min-width:0}
+.delivery-weekday{text-align:center;font-size:12px;font-weight:700;background:#e9eee4}
+.delivery-cell,.delivery-blank{min-height:85px}
+.delivery-blank{background:#f4f2eb}
+.delivery-cell.is-today{background:#edf4e8}
+.delivery-chip{display:block;margin-top:4px;padding:4px;border-radius:6px;background:#dcebdc;color:#244a30;font-size:10px;overflow-wrap:anywhere;text-decoration:none}
+.delivery-chip.is-free{background:#f3e4d2;color:#755124}
+.delivery-section-title{margin-top:24px}
+.delivery-route,.delivery-group{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:#fffefa}
+.delivery-route{scroll-margin-top:15px}
+.delivery-route h3{margin:0 0 6px}
+.delivery-route p{margin:6px 0}
+.delivery-orders{padding-left:18px}
+.delivery-orders li{margin:6px 0}
+.delivery-orders small{display:block;color:var(--muted)}
+.delivery-form{display:grid;gap:10px;margin-top:10px}
+.delivery-form label:not(.delivery-check){display:grid;gap:4px}
+.delivery-form fieldset{border:1px solid var(--line);border-radius:8px;padding:8px;max-height:240px;overflow:auto}
+.delivery-check{display:flex;align-items:center;gap:6px;margin:5px 0}
+.delivery-check input{width:auto}
+.delivery-route summary,.delivery-group summary{cursor:pointer;font-weight:600}
+@media(max-width:1050px){.delivery-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.delivery-cell,.delivery-blank{min-height:55px;padding:3px}.delivery-weekday{padding:3px;font-size:10px}.delivery-chip{font-size:9px}.delivery-main{padding:10px}}
+
+.delivery-order-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.delivery-order-heading h2{margin:0}

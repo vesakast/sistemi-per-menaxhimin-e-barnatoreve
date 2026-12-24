@@ -90,6 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             )->execute(["U regjistrua porosia {$trackingCode}.", $orderId]);
             audit_log($pdo, "Regjistroi porosinë manuale {$trackingCode}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'after'=>['status'=>'Në pritje','items'=>count($lineItems),'source'=>'manual']]);
             $pdo->commit();
+            hb_delivery_try_plan($pdo);
             flash_message("Porosia u regjistrua. Kodi i gjurmimit: {$trackingCode}");
             redirect('/admin/shitjet.php');
         }
@@ -100,7 +101,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$orderId || !$courierId) {
                 throw new DomainException('Zgjidhni porosinë dhe kurierin.');
             }
+            $calendarReady = hb_delivery_calendar_ready($pdo);
             $pdo->beginTransaction();
+            if ($calendarReady) {
+                hb_delivery_lock($pdo);
+            }
             $orderQuery = $pdo->prepare("SELECT statusi FROM me_porosite_online WHERE id = ? FOR UPDATE");
             $orderQuery->execute([$orderId]);
             $orderStatus = $orderQuery->fetchColumn();
@@ -111,7 +116,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$orderStatus || in_array($orderStatus, ['Dorëzuar', 'Anuluar'], true) || !$courierQuery->fetchColumn()) {
                 throw new DomainException('Porosia ose kurieri nuk mund të caktohet.');
             }
-            $pdo->prepare('UPDATE me_porosite_online SET kurier_id = ? WHERE id = ?')->execute([$courierId, $orderId]);
+            if ($calendarReady) {
+                hb_delivery_assign_next($pdo, $orderId, (int) $courierId, $current_user_id);
+            } else {
+                $pdo->prepare('UPDATE me_porosite_online SET kurier_id = ? WHERE id = ?')->execute([$courierId, $orderId]);
+            }
             $pdo->prepare(
                 'INSERT INTO me_porosi_statuset (porosia_id, statusi, nga_user_id, shenim) VALUES (?, ?, ?, ?)'
             )->execute([$orderId, $orderStatus, $current_user_id, 'U caktua kurieri']);
@@ -277,7 +286,8 @@ orderItems.addEventListener('click', (event) => {
 </script>
 <?php endif; ?>
 <section class="panel active-orders-panel" aria-labelledby="active-orders-heading">
-    <h2 id="active-orders-heading"><?= $isCourier ? 'Porositë e caktuara për ju' : 'Porositë aktive' ?></h2>
+    <div class="delivery-order-heading"><h2 id="active-orders-heading"><?= $isCourier ? 'Porositë e caktuara për ju' : 'Porositë aktive' ?></h2>
+        <a class="btn secondary small" href="<?= e(app_url('/admin/kalendari.php')) ?>">Shiko kalendarin e porosive</a></div>
     <?php if ($orders === []): ?><p class="empty">Nuk ka porosi aktive në këtë listë.</p>
     <?php else: ?><div class="table-wrap"><table><thead><tr><th>Porosia / Klienti</th><th>Artikujt</th><th>Adresa</th><?php if ($canViewRevenue): ?><th>Totali</th><?php endif; ?><th>Kurieri</th><th>Statusi & veprimet</th></tr></thead><tbody>
     <?php foreach ($orders as $order): ?>

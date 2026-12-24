@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/web/_design.php';
+require_once __DIR__ . '/_delivery_calendar.php';
 
 function admin_store_uploaded_image(mixed $file): ?string
 {
@@ -336,11 +337,12 @@ function admin_header(string $title): void
     try {
         if ($userId > 0 && in_array($role, ['admin', 'farmacist', 'kurier'], true)) {
             $targets = $role === 'admin' ? ['admin', 'te_gjithe'] : [$role, 'te_gjithe'];
+            $orderOnly = $role === 'kurier' ? " AND n.lloji = 'porosi'" : '';
             $notificationQuery = $GLOBALS['pdo']->prepare(
                 'SELECT n.id,n.lloji,n.titulli,n.mesazhi,n.data_krijimit
                  FROM me_admin_njoftimet n
                  LEFT JOIN me_admin_njoftimet_lexuara r ON r.njoftim_id=n.id AND r.perdorues_id=?
-                 WHERE n.roli_target IN (?,?) AND (n.perdorues_id IS NULL OR n.perdorues_id=?) AND r.njoftim_id IS NULL
+                 WHERE n.roli_target IN (?,?) AND (n.perdorues_id IS NULL OR n.perdorues_id=?) AND r.njoftim_id IS NULL' . $orderOnly . '
                  ORDER BY n.id DESC LIMIT 20'
             );
             $notificationQuery->execute([$userId, $targets[0], $targets[1], $userId]);
@@ -348,7 +350,7 @@ function admin_header(string $title): void
             $countQuery = $GLOBALS['pdo']->prepare(
                 'SELECT COUNT(*) FROM me_admin_njoftimet n
                  LEFT JOIN me_admin_njoftimet_lexuara r ON r.njoftim_id=n.id AND r.perdorues_id=?
-                 WHERE n.roli_target IN (?,?) AND (n.perdorues_id IS NULL OR n.perdorues_id=?) AND r.njoftim_id IS NULL'
+                 WHERE n.roli_target IN (?,?) AND (n.perdorues_id IS NULL OR n.perdorues_id=?) AND r.njoftim_id IS NULL' . $orderOnly
             );
             $countQuery->execute([$userId, $targets[0], $targets[1], $userId]);
             $notificationCount = (int) $countQuery->fetchColumn();
@@ -368,11 +370,15 @@ function admin_header(string $title): void
     echo '<link rel="stylesheet" href="' . e(app_url('/admin/style.css?v=20')) . '">';
     $snowEnabled = hb_design_public($GLOBALS['pdo'])['effects']['snow'];
     echo '<link rel="stylesheet" href="' . e(app_url('/public/snow.css?v=' . filemtime(dirname(__DIR__) . '/public/snow.css'))) . '">';
+    if ($title === 'Kalendari i porosive') {
+        echo '<link rel="stylesheet" href="' . e(app_url('/admin/kalendari.css?v=' . filemtime(__DIR__ . '/kalendari.css'))) . '">';
+    }
     echo '<link rel="stylesheet" href="' . e(app_url('/admin/intelligence.css?v=4')) . '"></head><body data-snow-enabled="' . ($snowEnabled ? '1' : '0') . '">';
     echo '<div class="app-shell">';
     require __DIR__ . '/sidebar.php';
     echo '<main class="main-content"><header class="page-heading"><div><p class="eyebrow">HerbaBloom · Paneli i kontrollit</p>';
     echo '<h1>' . $pageTitle . '</h1></div><div class="page-heading-actions">';
+    echo '<a class="btn secondary" href="' . e(app_url('/web/index.php')) . '">Shko në web</a>';
     echo '<details class="notification-center"><summary class="notification-trigger" aria-label="Njoftimet">'
         . '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>';
     if ($notificationCount > 0) {
@@ -414,7 +420,12 @@ function admin_footer(): void
 {
     echo '</main></div><script src="' . e(app_url('/public/custom-dialog.js?v=' . filemtime(dirname(__DIR__) . '/public/custom-dialog.js'))) . '" defer></script>';
     echo '<script src="' . e(app_url('/public/snow.js?v=' . filemtime(dirname(__DIR__) . '/public/snow.js'))) . '" data-snow-area="admin" defer></script>';
-    if (!in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['dashboard.php', 'raportet.php'], true)) {
+    $pagesWithoutNumberAnimation = [
+        'dashboard.php', 'raportet.php', 'intelligence.php', 'smart_pharmacy.php',
+        'fefo_picking.php', 'digital_twin.php', 'product_recalls.php',
+        'supplier_intelligence.php', 'activity_replay.php',
+    ];
+    if (!in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), $pagesWithoutNumberAnimation, true)) {
         echo '<script src="' . e(app_url('/admin/admin-motion.js?v=' . filemtime(__DIR__ . '/admin-motion.js'))) . '" defer></script>';
     }
     echo '</body></html>';

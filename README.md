@@ -10,7 +10,13 @@ Bora shfaqet në dyqan dhe në të gjitha faqet e panelit të adminit, përfshir
 
 Te **Cilësimet → Personalizimi i dizajnit → Bora**, përdor **Shto borën** ose **Hiq borën**. Parapamja tregon ndryshimin menjëherë. Ruajtja e draftit e mban zgjedhjen për më vonë dhe publikimi e zbaton në dyqan dhe panel. Animacioni respekton preferencën për lëvizje të reduktuara.
 
-Numrat në Dashboard dhe Raporte shfaqen menjëherë pa animacion. Kartelat statistikore në faqet e tjera të adminit vazhdojnë të animojnë numrat. Kontrollo JavaScript me `npm run check:js` dhe testet e numrave me `npm run test:motion` dhe të cilësimit të borës me `php scripts/test-snow-design.php`.
+Numrat nuk animojnë në Dashboard, Raporte ose në nënfaqet e Intelligence Center. Kartelat statistikore në faqet e tjera të adminit vazhdojnë të animojnë. Kontrollo JavaScript me npm run check:js, testet e numrave me npm run test:motion dhe cilësimin e borës me php scripts/test-snow-design.php.
+
+Header-i i panelit ka butonin Shko në web për adminin, farmacistin dhe kurierin. Kurieri merr vetëm njoftimet e porosive; njoftimet e adminit dhe farmacistit mbeten si më parë.
+
+## Kalendari i dërgesave
+
+Ekzekuto migrimin [007_delivery_calendar.sql](database/migrations/007_delivery_calendar.sql) një herë në databazën ekzistuese. Kalendari është i disponueshëm për adminin, farmacistin dhe kurierin. Planifikimi automatik grupon porositë sipas qytetit kur ka së paku pesë dhe kufizon çdo kurier në dhjetë porosi në ditë. Grupet më të vogla mund të planifikohen manualisht. Kurieri mund ta zhvendosë një ditë të ardhshme një herë, duke zgjedhur një datë të lirë dhe duke shënuar arsyen. Admini dhe farmacisti e shohin arsyen, ndërsa data e re kyçet.
 
 ## Raportet teknike
 
@@ -25,6 +31,7 @@ Këto dokumente përmbledhin projektin dhe mund të shërbejnë si bazë për pr
 
 - Menaxhimi i produkteve dhe stokut sipas loteve dhe datës së skadencës.
 - Porosi online dhe manuale, me artikuj të shumtë, caktim të kurierit dhe gjurmim të porosisë.
+- Kalendari i dërgesave grupon porositë sipas qytetit, lejon deri në 10 porosi për kurier në ditë dhe regjistron arsyen e ndryshimit të datës.
 - Role të stafit: administrator, farmacist dhe kurier.
 - Kyçje e stafit me fjalëkalim dhe verifikim OTP me email.
 - Menaxhimi i mesazheve të klientëve, cilësimeve të dyqanit dhe raporteve financiare sipas lejeve.

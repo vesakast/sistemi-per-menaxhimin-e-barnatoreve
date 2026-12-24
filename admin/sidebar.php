@@ -6,6 +6,7 @@ $navigation = [
             ['dashboard.php', '⌂', 'Dashboard'],
             ['produkte.php', '✿', 'Produktet & stoku'],
             ['shitjet.php', '↗', 'Porositë aktive'],
+            ['kalendari.php', '▦', 'Kalendari i porosive'],
             ['historiku.php', '◷', 'Historiku'],
         ]],
         ['Menaxhimi', [
@@ -22,6 +23,7 @@ $navigation = [
             ['dashboard.php', '⌂', 'Dashboard'],
             ['produkte.php', '✿', 'Produktet & stoku'],
             ['shitjet.php', '↗', 'Porositë aktive'],
+            ['kalendari.php', '▦', 'Kalendari i porosive'],
             ['historiku.php', '◷', 'Historiku'],
             ['mesazhet.php', '✉', 'Mesazhet'],
         ]],
@@ -30,6 +32,7 @@ $navigation = [
     'kurier' => [
         ['Dërgesat', [
             ['shitjet.php', '↗', 'Dërgesat e mia'],
+            ['kalendari.php', '▦', 'Kalendari i dërgesave'],
             ['historiku.php', '◷', 'Historiku'],
         ]],
         ['Llogaria', [['cilesimet.php', '⚙', 'Profili im']]],

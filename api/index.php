@@ -816,6 +816,7 @@ try {
             }
             audit_log($pdo, "Krijoi porosinë API {$trackingCode}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'after'=>['status'=>'Në pritje','items'=>count($lineItems),'source'=>'api']]);
             $pdo->commit();
+            hb_delivery_try_plan($pdo);
             $result = ['id'=>$orderId,'tracking_code'=>$trackingCode,'status'=>'Në pritje'];
             if ($user['rooli'] === 'admin') {
                 $result['subtotal'] = $subtotal;
@@ -854,6 +855,9 @@ try {
         }
         try {
             $pdo->beginTransaction();
+            if ($courierId !== null && hb_delivery_calendar_ready($pdo)) {
+                hb_delivery_lock($pdo);
+            }
             $orderQuery = $pdo->prepare(
                 'SELECT id,statusi,kurier_id FROM me_porosite_online WHERE id=? FOR UPDATE'
             );
@@ -879,6 +883,9 @@ try {
                     api_error(404, 'COURIER_NOT_FOUND', 'Active courier does not exist.');
                 }
                 $newCourierId = $courierId;
+                if ($courierId !== null && hb_delivery_calendar_ready($pdo)) {
+                    hb_delivery_assign_next($pdo, $orderId, (int) $courierId, (int) $user['id']);
+                }
             }
             $oldStatus = $order['statusi'];
             if (!$hasStatus) {

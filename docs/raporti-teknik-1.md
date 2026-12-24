@@ -122,3 +122,15 @@ erDiagram
 Fusha aktuale përfshin panelin e stafit, menaxhimin e sesioneve brenda faqes së përdoruesve, njoftimet administrative, dyqanin responsive, API-në, porositë, menaxhimin e batch-eve, llogaritë e klientëve, të preferuarat, preferencat, bestseller-at, asetet vizuale, setet/ofertat dhe Visual Design Studio. Ballina përmban katër video lokale që kalojnë automatikisht në karusel; kontrollet manuale mbeten të disponueshme. Intelligence Center për administratorin përfshin analiza të stokut, FEFO, Digital Twin, recalls, furnizime dhe Activity Replay. Studioja ruan veçmas draftin dhe dizajnin e publikuar, me parapamje live për ballinën, katalogun dhe detajet e produktit. Integrimi me ofrues real pagesash/kuriersh nuk pretendohet; pagesa është me para në dorëzim dhe kurieri caktohet brenda sistemit.
 
 Për Raportin 2 fokusi kalon te dëshmia e implementimit: lidhja PDO me databazën, endpoint-et JSON, validimi dhe gabimet HTTP, autorizimi sipas roleve, transaksionet e stokut dhe demonstrimi në klient API. Historiku në GitHub përmban disa commit-e, por nuk duhet paraqitur si histori e plotë e çdo faze të zhvillimit. Databaza lokale ekzistuese është kontrolluar dhe përdoret për projektin; demonstrimi me profesorin do të bëhet gjatë prezantimit.
+
+## Shtesë për kalendarin e dërgesave
+
+- Admini, farmacisti dhe kurieri shohin kalendarin; kurieri sheh vetëm ditët e veta.
+- Planifikimi automatik grupon porositë sipas qytetit duke nisur nga pesë porosi dhe kufizon ditën e një kurieri në dhjetë porosi. Grupet më të vogla caktohen manualisht.
+- Kurieri mund ta zhvendosë një ditë të ardhshme vetëm një herë, me arsye. Admini dhe farmacisti e shohin arsyen, ndërsa dita e re kyçet.
+
+## Shtesë për headerin e panelit dhe njoftimet
+
+- Header-i u shtua me lidhje të drejtpërdrejtë drejt dyqanit për adminin, farmacistin dhe kurierin.
+- Njoftimet e kurierit filtrohen te porositë; admini dhe farmacisti vazhdojnë të marrin llojet e mëparshme të njoftimeve.
+- Animacioni numerik është çaktivizuar në Dashboard, Raporte dhe të gjitha nënfaqet e Intelligence Center.
