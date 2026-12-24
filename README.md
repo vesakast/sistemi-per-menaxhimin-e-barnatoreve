@@ -10,7 +10,7 @@ Bora shfaqet në dyqan dhe në të gjitha faqet e panelit të adminit, përfshir
 
 Te **Cilësimet → Personalizimi i dizajnit → Bora**, përdor **Shto borën** ose **Hiq borën**. Parapamja tregon ndryshimin menjëherë. Ruajtja e draftit e mban zgjedhjen për më vonë dhe publikimi e zbaton në dyqan dhe panel. Animacioni respekton preferencën për lëvizje të reduktuara.
 
-Kartelat statistikore në Dashboard dhe Raporte animojnë numrat kur hyjnë në pamje, duke ruajtur presjet, shifrat dhjetore dhe simbolin e monedhës. Kontrollo JavaScript me `npm run check:js` dhe testet e numrave me `npm run test:motion` dhe të cilësimit të borës me `php scripts/test-snow-design.php`.
+Numrat në Dashboard dhe Raporte shfaqen menjëherë pa animacion. Kartelat statistikore në faqet e tjera të adminit vazhdojnë të animojnë numrat. Kontrollo JavaScript me `npm run check:js` dhe testet e numrave me `npm run test:motion` dhe të cilësimit të borës me `php scripts/test-snow-design.php`.
 
 ## Raportet teknike
 

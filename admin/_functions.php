@@ -414,7 +414,10 @@ function admin_footer(): void
 {
     echo '</main></div><script src="' . e(app_url('/public/custom-dialog.js?v=' . filemtime(dirname(__DIR__) . '/public/custom-dialog.js'))) . '" defer></script>';
     echo '<script src="' . e(app_url('/public/snow.js?v=' . filemtime(dirname(__DIR__) . '/public/snow.js'))) . '" data-snow-area="admin" defer></script>';
-    echo '<script src="' . e(app_url('/admin/admin-motion.js?v=' . filemtime(__DIR__ . '/admin-motion.js'))) . '" defer></script></body></html>';
+    if (!in_array(basename($_SERVER['SCRIPT_NAME'] ?? ''), ['dashboard.php', 'raportet.php'], true)) {
+        echo '<script src="' . e(app_url('/admin/admin-motion.js?v=' . filemtime(__DIR__ . '/admin-motion.js'))) . '" defer></script>';
+    }
+    echo '</body></html>';
 }
 
 function flash_message(string $message, string $type = 'success'): void
