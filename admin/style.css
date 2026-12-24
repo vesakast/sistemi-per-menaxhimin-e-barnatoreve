@@ -740,8 +740,11 @@ button,.btn { border-radius:12px; }
 .brand-flower { width:39px; height:39px; font-size:20px; }
 .brand strong { font-size:21px; }
 .brand small { font-size:9px; }
-.sidebar nav { gap:2px; overflow-y:auto; scrollbar-width:none; }
-.sidebar nav::-webkit-scrollbar { display:none; }
+.sidebar nav { gap:2px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.4) transparent; }
+.sidebar nav::-webkit-scrollbar { width:6px; }
+.sidebar nav::-webkit-scrollbar-track { background:transparent; }
+.sidebar nav::-webkit-scrollbar-thumb { border-radius:999px; background:rgba(255,255,255,.32); }
+.sidebar nav::-webkit-scrollbar-thumb:hover { background:rgba(255,255,255,.55); }
 .nav-group { margin-bottom:5px; }
 .nav-section-label { margin:4px 10px 3px; font-size:9px; letter-spacing:.12em; }
 .nav-link { min-height:37px; gap:9px; padding:7px 10px; border-radius:10px; font-size:13px; }
