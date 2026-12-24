@@ -180,7 +180,7 @@ $designDefaultsJson = json_encode(
                     <span>1. Zgjidh temën</span><span>2. Ndrysho seksionet</span><span>3. Shiko parapamjen</span><span>4. Ruaj ose publiko</span>
                 </div>
                 <nav class="design-section-nav" aria-label="Seksionet e dizajnit">
-                    <a href="#design-palette">Tema dhe ngjyra</a><a href="#design-background">Sfondi</a>
+                    <a href="#design-snow">Bora</a><a href="#design-palette">Tema dhe ngjyra</a><a href="#design-background">Sfondi</a>
                     <a href="#design-content">Ballina dhe rreth nesh</a><a href="#design-typography">Tipografia</a><a href="#design-products">Produktet</a>
                     <a href="#design-hero">Ballina</a><a href="#design-header-footer">Header dhe footer</a>
                 </nav>
@@ -194,6 +194,16 @@ $designDefaultsJson = json_encode(
                     </div>
                     <p class="help" data-design-message aria-live="polite"></p>
                 </div>
+
+                <fieldset class="design-fieldset" id="design-snow">
+                    <legend>Bora</legend>
+                    <div hidden><?php hb_design_admin_input('effects.snow', 'Aktivizo borën', $designDraft['effects']['snow'], 'checkbox'); ?></div>
+                    <div class="design-actions" role="group" aria-label="Animacioni i borës">
+                        <button type="button" class="btn btn-outline-forest" data-snow-setting="1" aria-pressed="<?= $designDraft['effects']['snow'] ? 'true' : 'false' ?>">Shto borën</button>
+                        <button type="button" class="btn btn-outline-forest" data-snow-setting="0" aria-pressed="<?= $designDraft['effects']['snow'] ? 'false' : 'true' ?>">Hiq borën</button>
+                    </div>
+                    <p class="help">Zgjidh gjendjen, kontrollo parapamjen dhe publiko dizajnin për ta zbatuar në dyqan dhe panel.</p>
+                </fieldset>
 
                 <fieldset class="design-fieldset" id="design-palette">
                     <legend>Paleta e ngjyrave</legend>

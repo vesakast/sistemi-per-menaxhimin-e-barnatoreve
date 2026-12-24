@@ -4,9 +4,13 @@ HerbaBloom është aplikacion PHP për administrimin e një barnatoreje bimore d
 
 > `database/schema.sql` përmban skemën bazë të tabelave dhe pamjes së stokut; migrimet 004–005 shtojnë veçmas tabelat e Intelligence Center dhe njoftimeve administrative. Skema nuk përmban rreshta porosish, produktesh, llogarish, fjalëkalimesh apo kredencialesh. Seed-et `001_herbabloom_bundles.sql` dhe `002_herbabloom_bundles.sql` krijojnë gjashtë sete vetëm kur produktet përbërëse ekzistojnë në katalog. README-ja nuk e zëvendëson prezantimin teknik dhe demonstrimin praktik të kërkuar në udhëzues.
 
-## Animacioni i borës
+## Animacionet e borës dhe numrave
 
-Dyqani shfaq borë që bie dhe grumbullohet mbi kartela. Duke kaluar kursorin mbi borën e grumbulluar, ajo mblidhet në një top që bie deri në fund të card-it. Bora qëndron e lidhur me kartelën gjatë lëvizjes së faqes. Animacioni çaktivizohet kur përdoruesi ka aktivizuar preferencën për lëvizje të reduktuara.
+Bora shfaqet në dyqan dhe në të gjitha faqet e panelit të adminit, përfshirë navigimin. Ajo grumbullohet mbi skajet e drejta të kartelave dhe ndjek kartelat gjatë scroll-it. Me kursorin mund të formohet një top që kapet dhe hidhet. Topi që kalon kufirin horizontal bie deri në fund të faqes dhe zhduket.
+
+Te **Cilësimet → Personalizimi i dizajnit → Bora**, përdor **Shto borën** ose **Hiq borën**. Parapamja tregon ndryshimin menjëherë. Ruajtja e draftit e mban zgjedhjen për më vonë dhe publikimi e zbaton në dyqan dhe panel. Animacioni respekton preferencën për lëvizje të reduktuara.
+
+Kartelat statistikore në Dashboard dhe Raporte animojnë numrat kur hyjnë në pamje, duke ruajtur presjet, shifrat dhjetore dhe simbolin e monedhës. Kontrollo JavaScript me `npm run check:js` dhe testet e numrave me `npm run test:motion` dhe të cilësimit të borës me `php scripts/test-snow-design.php`.
 
 ## Raportet teknike
 

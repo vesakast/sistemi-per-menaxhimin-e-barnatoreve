@@ -50,6 +50,7 @@ function hb_design_defaults(): array
             'benefit_text' => '#ffffff',
             'benefit_muted' => '#e1e8dc',
         ],
+        'effects' => ['snow' => true],
         'background' => [
             'enabled' => true,
             'image' => $defaultBackground,
@@ -453,7 +454,7 @@ function hb_design_validate(array $input): array
     }
 
     $booleanPaths = [
-        'background.enabled', 'background.sections.body', 'background.sections.hero',
+        'effects.snow', 'background.enabled', 'background.sections.body', 'background.sections.hero',
         'background.sections.content', 'cards.shadow', 'cards.border', 'hero.enabled', 'header.sticky',
     ];
     foreach ($booleanPaths as $path) {

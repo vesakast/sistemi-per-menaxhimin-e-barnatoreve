@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db.php';
+require_once dirname(__DIR__) . '/web/_design.php';
 
 function admin_store_uploaded_image(mixed $file): ?string
 {
@@ -365,7 +366,9 @@ function admin_header(string $title): void
     echo '<link rel="preconnect" href="https://fonts.googleapis.com">';
     echo '<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap" rel="stylesheet">';
     echo '<link rel="stylesheet" href="' . e(app_url('/admin/style.css?v=20')) . '">';
-    echo '<link rel="stylesheet" href="' . e(app_url('/admin/intelligence.css?v=4')) . '"></head><body>';
+    $snowEnabled = hb_design_public($GLOBALS['pdo'])['effects']['snow'];
+    echo '<link rel="stylesheet" href="' . e(app_url('/public/snow.css?v=' . filemtime(dirname(__DIR__) . '/public/snow.css'))) . '">';
+    echo '<link rel="stylesheet" href="' . e(app_url('/admin/intelligence.css?v=4')) . '"></head><body data-snow-enabled="' . ($snowEnabled ? '1' : '0') . '">';
     echo '<div class="app-shell">';
     require __DIR__ . '/sidebar.php';
     echo '<main class="main-content"><header class="page-heading"><div><p class="eyebrow">HerbaBloom · Paneli i kontrollit</p>';
@@ -410,7 +413,8 @@ function admin_header(string $title): void
 function admin_footer(): void
 {
     echo '</main></div><script src="' . e(app_url('/public/custom-dialog.js?v=' . filemtime(dirname(__DIR__) . '/public/custom-dialog.js'))) . '" defer></script>';
-    echo '<script src="' . e(app_url('/admin/admin-motion.js')) . '" defer></script></body></html>';
+    echo '<script src="' . e(app_url('/public/snow.js?v=' . filemtime(dirname(__DIR__) . '/public/snow.js'))) . '" data-snow-area="admin" defer></script>';
+    echo '<script src="' . e(app_url('/admin/admin-motion.js?v=' . filemtime(__DIR__ . '/admin-motion.js'))) . '" defer></script></body></html>';
 }
 
 function flash_message(string $message, string $type = 'success'): void

@@ -1,0 +1,29 @@
+.snow-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1100;
+}
+html.snow-grab, html.snow-grab * { cursor: grab !important; }
+html.snow-grabbing, html.snow-grabbing * { cursor: grabbing !important; }
+
+.snow-anchor { position: relative; }
+.snow-cap {
+    position: absolute;
+    top: anchor(top);
+    left: anchor(left);
+    width: anchor-size(width);
+    height: 16px;
+    translate: 0 -100%;
+    z-index: 2;
+    pointer-events: none;
+    overflow: visible;
+}
+.snow-cap .snow-fill { fill: #fff; stroke: none; }
+.snow-cap .snow-outline { fill: none; stroke: rgba(112, 146, 180, .55); stroke-width: .8; stroke-linecap: round; stroke-linejoin: round; }
+
+.snow-cap-fallback { translate: none; }
+
+body[data-snow-enabled="0"] .snow-cap { display: none; }

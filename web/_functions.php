@@ -405,10 +405,11 @@ function web_header(string $title): void
         <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
         <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
         <link rel="stylesheet" href="<?= e(app_url('/web/style.css?v=' . filemtime(__DIR__ . '/style.css'))) ?>">
+        <link rel="stylesheet" href="<?= e(app_url('/public/snow.css?v=' . filemtime(dirname(__DIR__) . '/public/snow.css'))) ?>">
         <style id="herbabloom-design-settings"><?= hb_design_css($design) ?></style>
     </head>
     <?php $bodyClass = basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'shporta.php' ? ' class="cart-page"' : ''; ?>
-    <body<?= $bodyClass ?><?= $designPreview ? ' data-visual-design-preview="authorized"' : '' ?>>
+    <body data-snow-enabled="<?= $design['effects']['snow'] ? '1' : '0' ?>"<?= $bodyClass ?><?= $designPreview ? ' data-visual-design-preview="authorized"' : '' ?>>
 <div class="announcement-bar" aria-label="Njoftim i dyqanit">
     <div class="announcement-track">
         <span>Përzgjedhje bimore dhe kujdes personal <span aria-hidden="true">·</span> Pagesë në dorëzim</span>
@@ -501,6 +502,7 @@ function web_footer(): void
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="<?= e(app_url('/public/custom-dialog.js?v=' . filemtime(dirname(__DIR__) . '/public/custom-dialog.js'))) ?>" defer></script>
     <script src="<?= e(app_url('/web/store.js?v=' . filemtime(__DIR__ . '/store.js'))) ?>" defer></script>
+    <script src="<?= e(app_url('/public/snow.js?v=' . filemtime(dirname(__DIR__) . '/public/snow.js'))) ?>" defer></script>
     </body>
     </html>
     <?php

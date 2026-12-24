@@ -262,6 +262,22 @@
         });
     }
 
+    const snowControl = form.querySelector('[data-design-path="effects.snow"][type="checkbox"]');
+    const syncSnowButtons = () => {
+        form.querySelectorAll('[data-snow-setting]').forEach(button => {
+            const selected = Boolean(snowControl?.checked) === (button.dataset.snowSetting === '1');
+            button.setAttribute('aria-pressed', String(selected));
+            button.classList.toggle('btn-forest', selected);
+            button.classList.toggle('btn-outline-forest', !selected);
+        });
+    };
+    form.querySelectorAll('[data-snow-setting]').forEach(button => button.addEventListener('click', () => {
+        if (!snowControl) return;
+        snowControl.checked = button.dataset.snowSetting === '1';
+        syncSnowButtons(); applyPreview();
+    }));
+    syncSnowButtons();
+
     form.addEventListener('input', (event) => {
         const target = event.target;
         if (target instanceof HTMLInputElement && target.dataset.designPath
@@ -525,6 +541,7 @@
                 control.value = String(value);
             }
         }
+        syncSnowButtons();
         for (const color of form.querySelectorAll('[data-design-color]')) {
             syncColorInputs(color.dataset.designPath, color.value, color);
         }
