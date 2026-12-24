@@ -949,3 +949,208 @@
         window.parent.postMessage({ type: 'herbabloom:design-preview-ready' }, window.location.origin);
     }
 })();
+
+// ===== Bora =====
+(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const CARDS = '.category-card, .product-card, .offer-teaser, .home-gallery-card, .section-heading, .benefit-strip, .values-strip, .natural-banner, .page-intro, .content-card, .glass-card, .empty-state, .offer-detail, .detail-product-image, .cart-lines, .cart-summary, .order-confirmed, .auth-panel, .preferences-card, .account-orders, .about-copy, .about-image, .about-info-grid > *';
+    const STEP = 6, GROUND_MAX = 50, CARD_MAX = 14, BRUSH = 30;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'snow-canvas';
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.append(canvas);
+    const ctx = canvas.getContext('2d');
+    const header = document.querySelector('.store-header');
+    const states = new Map();
+    let W = 0, H = 0, flakes = [], ground = [], surfaces = [];
+    let dirty = true, last = performance.now(), active = null;
+
+    const newFlake = (anywhere) => {
+        const r = 1 + Math.random() * 1.6;
+        return {
+            x: Math.random() * W, y: anywhere ? Math.random() * H : -10, r,
+            vy: 18 + r * 12 + Math.random() * 8,
+            phase: Math.random() * 6.28, sway: 6 + Math.random() * 14
+        };
+    };
+
+    const resize = () => {
+        const width = document.documentElement.clientWidth;
+        H = window.innerHeight;
+        canvas.width = width;
+        canvas.height = H;
+        if (width !== W) {
+            W = width;
+            ground = new Array(Math.ceil(W / STEP)).fill(0);
+            states.clear();
+            active = null;
+        }
+        flakes = Array.from({ length: Math.round(Math.min(90, W / 14)) }, () => newFlake(true));
+        dirty = true;
+    };
+
+    // Pozicionet rifreskohen gjatë scroll-it; bora ruhet në koordinatat e card-it.
+    const measure = () => {
+        dirty = false;
+        surfaces = [];
+        const minTop = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+        for (const el of states.keys()) if (!el.isConnected) states.delete(el);
+        document.querySelectorAll(CARDS).forEach((el) => {
+            const rect = el.getBoundingClientRect();
+            if (!rect.width || !rect.height || rect.bottom <= minTop || rect.top >= H) return;
+            const track = el.closest('[data-gallery-track]')?.getBoundingClientRect();
+            const clip = {
+                left: Math.max(0, rect.left, track ? track.left : 0),
+                right: Math.min(W, rect.right, track ? track.right : W),
+                top: Math.max(minTop, rect.top), bottom: Math.min(H, rect.bottom)
+            };
+            if (clip.right <= clip.left || clip.bottom <= clip.top) return;
+            const length = Math.ceil(rect.width / STEP);
+            let state = states.get(el);
+            if (!state || state.pile.length !== length) {
+                state = { pile: new Array(length).fill(0), balls: [] };
+                states.set(el, state);
+            }
+            surfaces.push({ el, rect, clip, state });
+        });
+    };
+
+    const deposit = (pile, i, amount, max) => {
+        for (let d = -1; d <= 1; d++) {
+            const j = i + d;
+            if (j < 0 || j >= pile.length) continue;
+            const edge = Math.min(1, (Math.min(j, pile.length - 1 - j) + 1) / 3);
+            pile[j] = Math.min(max * edge, pile[j] + amount * (d ? 0.6 : 1));
+        }
+    };
+
+    const release = () => {
+        if (active) {
+            active.ball.held = false;
+            active = null;
+        }
+    };
+
+    // Fshirja mbledh borën në një top që bie deri në fund të card-it.
+    window.addEventListener('pointermove', (event) => {
+        if (dirty) measure();
+        const x = event.clientX, y = event.clientY;
+        if (active && !surfaces.some(s => s.el === active.el && x >= s.clip.left - BRUSH && x <= s.clip.right + BRUSH && y >= s.clip.top - BRUSH && y <= s.clip.bottom + BRUSH)) release();
+        for (const { el, rect, clip, state } of surfaces) {
+            if (x < clip.left - BRUSH || x > clip.right + BRUSH || y < clip.top - BRUSH || y > clip.bottom + BRUSH) continue;
+            const base = rect.top;
+            if (y < base - CARD_MAX - BRUSH || y > base + BRUSH / 2) continue;
+            const from = Math.max(0, Math.floor((x - BRUSH - rect.left) / STEP));
+            const to = Math.min(state.pile.length - 1, Math.ceil((x + BRUSH - rect.left) / STEP));
+            let removed = 0;
+            for (let i = from; i <= to; i++) {
+                const amount = Math.min(5, state.pile[i]);
+                state.pile[i] -= amount;
+                removed += amount;
+            }
+            if (!removed) continue;
+            if (!active || active.el !== el) {
+                release();
+                const ball = { x: x - rect.left, y: y - rect.top, r: 3, mass: 9, vy: 0, held: true };
+                if (state.balls.length >= 12) state.balls.shift();
+                state.balls.push(ball);
+                active = { el, ball, movedAt: performance.now() };
+            }
+            const ball = active.ball;
+            ball.mass = Math.min(400, ball.mass + removed * STEP * 0.6);
+            ball.r = Math.min(18, Math.sqrt(ball.mass / Math.PI));
+            ball.x = Math.max(ball.r, Math.min(rect.width - ball.r, x - rect.left));
+            ball.y = Math.max(-ball.r, y - rect.top);
+            active.movedAt = performance.now();
+            break;
+        }
+        if (y <= H + 10 && y >= H - GROUND_MAX - BRUSH) {
+            const from = Math.max(0, Math.floor((x - BRUSH) / STEP));
+            const to = Math.min(ground.length - 1, Math.ceil((x + BRUSH) / STEP));
+            for (let i = from; i <= to; i++) if (y >= H - ground[i] - BRUSH / 2) ground[i] = Math.max(0, ground[i] - 5);
+        }
+    }, { passive: true });
+    window.addEventListener('pointerup', release, { passive: true });
+    window.addEventListener('pointercancel', release, { passive: true });
+    document.addEventListener('pointerleave', release);
+    window.addEventListener('blur', release);
+
+    const drawPile = (pile, x, baseY, width) => {
+        if (!pile.some(h => h > 0.5)) return;
+        ctx.beginPath();
+        ctx.moveTo(x, baseY);
+        pile.forEach((h, i) => ctx.lineTo(x + Math.min(width, i * STEP + STEP / 2), baseY - h));
+        ctx.lineTo(x + width, baseY);
+        ctx.fill();
+        ctx.stroke();
+    };
+
+    const frame = (now) => {
+        requestAnimationFrame(frame);
+        if (now - last < 32) return;
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        if (active && now - active.movedAt > 150) release();
+        if (dirty) measure();
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = '#fff';
+        ctx.strokeStyle = 'rgba(112,146,180,.55)';
+        ctx.lineWidth = 0.8;
+        const dots = new Path2D();
+
+        flakes.forEach((f, k) => {
+            const prevY = f.y;
+            f.y += f.vy * dt;
+            f.phase += dt * 1.2;
+            f.x = (f.x + Math.cos(f.phase) * f.sway * dt + W) % W;
+            for (const { rect, clip, state } of surfaces) {
+                if (f.x < clip.left || f.x >= clip.right || rect.top < clip.top) continue;
+                const i = Math.floor((f.x - rect.left) / STEP);
+                const top = rect.top - state.pile[i];
+                if (prevY <= top + 1 && f.y >= top && Math.random() < 0.3) {
+                    deposit(state.pile, i, f.r, CARD_MAX);
+                    flakes[k] = newFlake(false);
+                    return;
+                }
+            }
+            const g = Math.min(ground.length - 1, Math.floor(f.x / STEP));
+            if (f.y >= H - ground[g]) {
+                deposit(ground, g, f.r, GROUND_MAX);
+                flakes[k] = newFlake(false);
+                return;
+            }
+            dots.moveTo(f.x + f.r, f.y);
+            dots.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        });
+        ctx.fill(dots);
+        ctx.stroke(dots);
+        for (const { rect, clip, state } of surfaces) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(clip.left, clip.top - CARD_MAX, clip.right - clip.left, clip.bottom - clip.top + CARD_MAX);
+            ctx.clip();
+            if (rect.top >= clip.top) drawPile(state.pile, rect.left, rect.top + 1, rect.width);
+            for (const ball of state.balls) {
+                if (!ball.held) {
+                    ball.vy += 850 * dt;
+                    ball.y = Math.min(rect.height - ball.r, ball.y + ball.vy * dt);
+                }
+                ctx.beginPath();
+                ctx.arc(rect.left + ball.x, rect.top + ball.y, ball.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        drawPile(ground, 0, H, W);
+    };
+
+    const markDirty = () => { dirty = true; };
+    window.addEventListener('scroll', markDirty, { passive: true, capture: true });
+    window.addEventListener('load', markDirty);
+    window.setInterval(markDirty, 1000);
+    window.addEventListener('resize', resize);
+    resize();
+    requestAnimationFrame(frame);
+})();

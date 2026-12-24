@@ -4,6 +4,10 @@ HerbaBloom është aplikacion PHP për administrimin e një barnatoreje bimore d
 
 > `database/schema.sql` përmban skemën bazë të tabelave dhe pamjes së stokut; migrimet 004–005 shtojnë veçmas tabelat e Intelligence Center dhe njoftimeve administrative. Skema nuk përmban rreshta porosish, produktesh, llogarish, fjalëkalimesh apo kredencialesh. Seed-et `001_herbabloom_bundles.sql` dhe `002_herbabloom_bundles.sql` krijojnë gjashtë sete vetëm kur produktet përbërëse ekzistojnë në katalog. README-ja nuk e zëvendëson prezantimin teknik dhe demonstrimin praktik të kërkuar në udhëzues.
 
+## Animacioni i borës
+
+Dyqani shfaq borë që bie dhe grumbullohet mbi kartela. Duke kaluar kursorin mbi borën e grumbulluar, ajo mblidhet në një top që bie deri në fund të card-it. Bora qëndron e lidhur me kartelën gjatë lëvizjes së faqes. Animacioni çaktivizohet kur përdoruesi ka aktivizuar preferencën për lëvizje të reduktuara.
+
 ## Raportet teknike
 
 - [Raporti Teknik 1 – Analiza, kërkesat dhe dizajni teknik](docs/raporti-teknik-1.md)
