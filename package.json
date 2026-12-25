@@ -3,6 +3,10 @@
   "private": true,
   "scripts": {
     "check:js": "node --check admin/admin-motion.js && node --check admin/visual-design-studio.js && node --check web/store.js && node --check public/snow.js",
-    "test:motion": "node scripts/test-admin-motion.cjs"
+    "test:motion": "node scripts/test-admin-motion.cjs",
+    "test:business": "node scripts/run-php-test.cjs test-business-rules.php",
+    "test:stock": "node scripts/run-php-test.cjs test-stock-integration.php",
+    "test:review": "node scripts/run-php-test.cjs test-professor-review.php",
+    "test:api-auth": "node scripts/run-php-test.cjs test-api-auth.php"
   }
 }

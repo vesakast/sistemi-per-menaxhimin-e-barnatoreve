@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/admin/_functions.php';
 require_once dirname(__DIR__) . '/admin/_inventory.php';
+require_once dirname(__DIR__) . '/lib/business_rules.php';
 require_once __DIR__ . '/_design.php';
 
 if (($_GET['visual_preview'] ?? '') === '1' && ($_SESSION['role'] ?? '') === 'admin') {
@@ -137,21 +138,26 @@ function fetch_cart_offers(PDO $pdo, array $cart): array
         "SELECT oi.oferta_id,oi.produkt_id,oi.sasia,p.emri,p.slug,p.imazhi,p.cmimi AS cmimi_produkti,
                 ps.stoku_aktual
          FROM me_oferta_items oi
-         JOIN me_produktet p ON p.id=oi.produkt_id AND p.aktiv=1 AND p.i_dukshem_ne_web=1
-         JOIN me_produktet_stoku ps ON ps.id=p.id
+         LEFT JOIN me_produktet p ON p.id=oi.produkt_id AND p.aktiv=1 AND p.i_dukshem_ne_web=1
+         LEFT JOIN me_produktet_stoku ps ON ps.id=p.id
          WHERE oi.oferta_id IN ({$itemPlaceholders})
          ORDER BY oi.oferta_id,p.emri"
     );
     $itemQuery->execute($offerIds);
+    $invalidOffers = [];
     foreach ($itemQuery->fetchAll() as $item) {
         $offerId = (int) $item['oferta_id'];
+        if ($item['emri'] === null || $item['stoku_aktual'] === null) {
+            $invalidOffers[$offerId] = true;
+            continue;
+        }
         $item['sasia'] = (int) $item['sasia'];
         $item['stoku_aktual'] = (int) $item['stoku_aktual'];
         $offers[$offerId]['artikujt'][] = $item;
         $offers[$offerId]['cmimi_i_rregullt'] += (float) $item['cmimi_produkti'] * $item['sasia'];
     }
     foreach ($offers as $offerId => $offer) {
-        if ($offer['artikujt'] === []) {
+        if ($offer['artikujt'] === [] || isset($invalidOffers[$offerId])) {
             unset($offers[$offerId]);
             continue;
         }
@@ -168,14 +174,76 @@ function customer_schema_ready(PDO $pdo): bool
              WHERE TABLE_SCHEMA=DATABASE()
                AND TABLE_NAME IN (
                  'me_klientet','me_klient_favorites','me_klient_preferencat',
-                 'me_klient_login_tentativa','me_ofertat','me_oferta_items'
+                 'me_klient_login_tentativa','me_ofertat','me_oferta_items',
+                 'me_klient_linket_sigurise'
                )) AS table_count,
             (SELECT COUNT(*) FROM information_schema.COLUMNS
              WHERE TABLE_SCHEMA=DATABASE()
                AND TABLE_NAME='me_porosite_online' AND COLUMN_NAME='klient_id') AS order_owner_column"
     );
     $schema = $query->fetch();
-    return (int) $schema['table_count'] === 6 && (int) $schema['order_owner_column'] === 1;
+    return (int) $schema['table_count'] === 7 && (int) $schema['order_owner_column'] === 1;
+}
+
+function create_customer_security_token(PDO $pdo, int $customerId, string $purpose): string
+{
+    if (!in_array($purpose, ['verify_email', 'reset_password'], true)) {
+        throw new DomainException('Qëllimi i linkut të sigurisë nuk është i vlefshëm.');
+    }
+    $token = bin2hex(random_bytes(32));
+    $pdo->prepare('UPDATE me_klient_linket_sigurise SET used_at=NOW() WHERE klient_id=? AND purpose=? AND used_at IS NULL')
+        ->execute([$customerId, $purpose]);
+    $pdo->prepare('INSERT INTO me_klient_linket_sigurise (klient_id,purpose,token_hash,expires_at) VALUES (?,?,?,DATE_ADD(NOW(),INTERVAL 30 MINUTE))')
+        ->execute([$customerId, $purpose, hash('sha256', $token)]);
+    return $token;
+}
+
+function consume_customer_security_token(PDO $pdo, string $token, string $purpose): ?int
+{
+    if (!in_array($purpose, ['verify_email', 'reset_password'], true)
+        || !preg_match('/^[a-f0-9]{64}$/D', $token)
+        || !$pdo->inTransaction()) {
+        return null;
+    }
+    $query = $pdo->prepare('SELECT id,klient_id FROM me_klient_linket_sigurise WHERE token_hash=? AND purpose=? AND used_at IS NULL AND expires_at>NOW() LIMIT 1 FOR UPDATE');
+    $query->execute([hash('sha256', $token), $purpose]);
+    $link = $query->fetch();
+    if (!$link) {
+        return null;
+    }
+    $used = $pdo->prepare('UPDATE me_klient_linket_sigurise SET used_at=NOW() WHERE id=? AND used_at IS NULL');
+    $used->execute([$link['id']]);
+    return $used->rowCount() === 1 ? (int) $link['klient_id'] : null;
+}
+
+function complete_customer_email_verification(PDO $pdo, int $customerId): void
+{
+    if (!$pdo->inTransaction()) {
+        throw new LogicException('Email verification must run inside a transaction.');
+    }
+    $pdo->prepare('UPDATE me_klientet SET email_verifikuar=1 WHERE id=?')->execute([$customerId]);
+}
+
+function complete_customer_password_reset(PDO $pdo, int $customerId, string $password): void
+{
+    if (!$pdo->inTransaction() || strlen($password) < 12 || strlen($password) > 72) {
+        throw new DomainException('Fjalëkalimi i ri ose transaksioni nuk është i vlefshëm.');
+    }
+    $pdo->prepare('UPDATE me_klientet SET fjalekalimi_hash=? WHERE id=?')->execute([password_hash($password, PASSWORD_DEFAULT), $customerId]);
+    $pdo->prepare("UPDATE me_user_sessions SET logout_at=NOW(),ended_reason='revoked' WHERE account_type='customer' AND account_id=? AND logout_at IS NULL")->execute([$customerId]);
+    $pdo->prepare("UPDATE me_klient_linket_sigurise SET used_at=NOW() WHERE klient_id=? AND purpose='reset_password' AND used_at IS NULL")->execute([$customerId]);
+}
+
+function issue_customer_security_link(PDO $pdo, int $customerId, string $purpose, string $email): bool
+{
+    if (!in_array($purpose, ['verify_email', 'reset_password'], true)) {
+        return false;
+    }
+    $token = create_customer_security_token($pdo, $customerId, $purpose);
+    $link = app_url('/web/llogaria.php?pas=' . ($purpose === 'verify_email' ? 'verifiko' : 'rivendos') . '&token=' . rawurlencode($token));
+    $label = $purpose === 'verify_email' ? 'Verifiko email-in' : 'Cakto fjalëkalim të ri';
+    $html = '<p>Për të vazhduar në HerbaBloom, përdor lidhjen më poshtë. Ajo skadon pas 30 minutash dhe punon vetëm një herë.</p><p><a href="' . e($link) . '">' . e($label) . '</a></p>';
+    return send_store_email($email, 'HerbaBloom · ' . $label, $html);
 }
 
 function current_customer(PDO $pdo): ?array
@@ -191,7 +259,7 @@ function current_customer(PDO $pdo): ?array
         return null;
     }
     $query = $pdo->prepare(
-        "SELECT id, emri, email FROM me_klientet WHERE id=? AND statusi='Aktiv' LIMIT 1"
+        "SELECT id, emri, email FROM me_klientet WHERE id=? AND statusi='Aktiv' AND email_verifikuar=1 LIMIT 1"
     );
     $query->execute([$customerId]);
     $customer = $query->fetch();

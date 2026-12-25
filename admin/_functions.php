@@ -4,6 +4,63 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/web/_design.php';
 require_once __DIR__ . '/_delivery_calendar.php';
+require_once dirname(__DIR__) . '/lib/business_rules.php';
+
+function tracking_rate_allowed(PDO $pdo, string $ip, int $limit = 10, string $scope = 'public-order-tracking'): bool
+{
+    $bucket = hash('sha256', $scope . '|' . $ip);
+    $query = $pdo->prepare(
+        "INSERT INTO me_tracking_rate_limits (bucket_hash,window_started,request_count)
+         VALUES (?,NOW(),1) ON DUPLICATE KEY UPDATE
+         request_count=IF(window_started<DATE_SUB(NOW(),INTERVAL 1 MINUTE),1,request_count+1),
+         window_started=IF(window_started<DATE_SUB(NOW(),INTERVAL 1 MINUTE),NOW(),window_started)"
+    );
+    $query->execute([$bucket]);
+    $count = $pdo->prepare('SELECT request_count FROM me_tracking_rate_limits WHERE bucket_hash=?');
+    $count->execute([$bucket]);
+    return (int) $count->fetchColumn() <= $limit;
+}
+
+function send_store_email(string $recipient, string $subject, string $html): bool
+{
+    $autoload = dirname(__DIR__) . '/vendor/autoload.php';
+    $host=app_env('SMTP_HOST'); $user=app_env('SMTP_USER'); $password=app_env('SMTP_PASSWORD');
+    if ($host===''||$user===''||$password===''||!is_file($autoload)) { error_log('HerbaBloom mail unavailable: configure SMTP and Composer dependencies.'); return false; }
+    require_once $autoload;
+    try { $mail=new PHPMailer\PHPMailer\PHPMailer(true); $mail->isSMTP(); $mail->Host=$host; $mail->SMTPAuth=true; $mail->Username=$user; $mail->Password=$password; $mail->SMTPSecure=PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS; $mail->Port=(int)app_env('SMTP_PORT','587'); $mail->CharSet='UTF-8'; $mail->setFrom(app_env('SMTP_FROM',$user),'HerbaBloom'); $mail->addAddress($recipient); $mail->isHTML(true); $mail->Subject=$subject; $mail->Body=$html; $mail->AltBody=trim(strip_tags(str_replace(['<br>','<br/>','<br />'],"\n",$html))); $mail->send(); return true; }
+    catch(Throwable $exception) { error_log('HerbaBloom email failed: '.$exception->getMessage()); return false; }
+}
+
+function notify_recalled_batch_customers(PDO $pdo, int $recallId, int $batchId, string $product, string $batch, string $reason): void
+{
+    $query=$pdo->prepare("SELECT DISTINCT o.id,o.klient_id,o.email FROM me_stoku_levizjet l JOIN me_porosite_online o ON o.id=l.porosia_id WHERE l.batch_id=? AND l.lloji='shitje' AND l.sasia<0 AND o.statusi='Dorëzuar'");
+    $query->execute([$batchId]);
+    $insert=$pdo->prepare('INSERT IGNORE INTO me_customer_recall_notices (recall_id,porosia_id,klient_id,email,channel) VALUES (?,?,?,?,?)');
+    foreach($query->fetchAll() as $order) {
+        $email=filter_var($order['email']??'',FILTER_VALIDATE_EMAIL)?(string)$order['email']:null;
+        if($email===null) { $insert->execute([$recallId,$order['id'],$order['klient_id'],$email,'manual']); continue; }
+        $body='<p>Na kontaktojmë për porosinë tënde HerbaBloom. Produkti <strong>'.e($product).'</strong>, loti <strong>'.e($batch).'</strong>, është përfshirë në njoftim sigurie.</p><p>Arsyeja: '.e($reason).'. Ndalo përdorimin dhe kontakto farmacinë për udhëzime.</p>';
+        if(send_store_email($email,'Njoftim sigurie për një produkt të porosisë HerbaBloom',$body)) { $insert->execute([$recallId,$order['id'],$order['klient_id'],$email,'email']); }
+        else { $insert->execute([$recallId,$order['id'],$order['klient_id'],$email,'manual']); }
+    }
+}
+
+function ensure_order_invoice_number(PDO $pdo, int $orderId): string
+{
+    $number='HB-' . date('Ymd') . '-' . str_pad((string)$orderId,6,'0',STR_PAD_LEFT);
+    $pdo->prepare('UPDATE me_porosite_online SET fatura_nr=? WHERE id=? AND fatura_nr IS NULL')->execute([$number,$orderId]);
+    $query=$pdo->prepare('SELECT fatura_nr FROM me_porosite_online WHERE id=?'); $query->execute([$orderId]);
+    return (string)$query->fetchColumn();
+}
+
+function record_cash_on_delivery_payment(PDO $pdo, int $orderId, ?int $userId, string $note = 'Pagesa u pranua gjatë dorëzimit'): void
+{
+    $query=$pdo->prepare('SELECT totali,statusi_pageses FROM me_porosite_online WHERE id=? FOR UPDATE'); $query->execute([$orderId]); $order=$query->fetch();
+    if(!$order||$order['statusi_pageses']==='Paguar') { return; }
+    $sum=$pdo->prepare("SELECT COALESCE(SUM(CASE WHEN lloji='mbledhje' THEN shuma ELSE -shuma END),0) FROM me_pagesa_regjistri WHERE porosia_id=?");$sum->execute([$orderId]);$balance=max(0.0,(float)$order['totali']-(float)$sum->fetchColumn());
+    if($balance>0){$pdo->prepare("INSERT INTO me_pagesa_regjistri (porosia_id,shuma,menyra,regjistruar_nga,shenim) VALUES (?,?,'Cash në dorëzim',?,?)")->execute([$orderId,$balance,$userId,$note]);}
+    $pdo->prepare("UPDATE me_porosite_online SET statusi_pageses='Paguar' WHERE id=?")->execute([$orderId]);
+}
 
 function admin_store_uploaded_image(mixed $file): ?string
 {

@@ -62,32 +62,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $settings = $pdo->query('SELECT tarifa_dorezimit, dergesa_falas_mbi FROM me_cilesimet WHERE id = 1')->fetch();
             $shipping = $settings && $settings['dergesa_falas_mbi'] !== null
                 && $subtotal >= (float) $settings['dergesa_falas_mbi'] ? 0.0 : (float) ($settings['tarifa_dorezimit'] ?? 0);
-            $trackingCode = generate_tracking_code($pdo);
-            $insert = $pdo->prepare(
-                "INSERT INTO me_porosite_online
-                 (kodi_gjurmimit, burimi, klienti, email, telefoni, qyteti, adresa, shenime,
-                  nentotali, tarifa_dorezimit, totali)
-                 VALUES (?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-            );
-            $insert->execute([$trackingCode, $customer, $email ?: null, $phone, $city, $address, $notes ?: null, $subtotal, $shipping, $subtotal + $shipping]);
-            $orderId = (int) $pdo->lastInsertId();
-            $insertItem = $pdo->prepare(
-                'INSERT INTO me_porosi_items (porosia_id, produkt_id, emri_produktit, cmimi, sasia) VALUES (?, ?, ?, ?, ?)'
-            );
+            $orderLines=[];
             foreach ($lineItems as $productId => $quantity) {
                 $product = $availableProducts[$productId];
-                $insertItem->execute([$orderId, $productId, $product['emri'], $product['cmimi'], $quantity]);
+                $orderLines[]=['product_id'=>(int)$productId,'name'=>$product['emri'],'price'=>(float)$product['cmimi'],'quantity'=>(int)$quantity,'allocations'=>[['product_id'=>(int)$productId,'quantity'=>(int)$quantity]]];
             }
-            $pdo->prepare(
-                'INSERT INTO me_porosi_statuset (porosia_id, statusi, nga_user_id, shenim) VALUES (?, ?, ?, ?)'
-            )->execute([$orderId, 'Në pritje', $current_user_id, 'Porosi manuale']);
-            foreach ($lineItems as $productId => $quantity) {
-                reserve_stock($pdo, (int) $productId, (int) $quantity, $orderId, $current_user_id);
-            }
-            $pdo->prepare(
-                "INSERT INTO me_admin_njoftimet (lloji,titulli,mesazhi,roli_target,ref_tipi,ref_id)
-                 VALUES ('porosi','Porosi e re manuale',?,'te_gjithe','porosi',?)"
-            )->execute(["U regjistrua porosia {$trackingCode}.", $orderId]);
+            $createdOrder=create_order_with_lines($pdo,['name'=>$customer,'email'=>$email,'phone'=>$phone,'city'=>$city,'address'=>$address,'notes'=>$notes],$orderLines,(float)$subtotal,(float)$shipping,'manual',$current_user_id,'Porosi manuale');
+            $trackingCode=$createdOrder['tracking_code'];$orderId=$createdOrder['id'];
             audit_log($pdo, "Regjistroi porosinë manuale {$trackingCode}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'after'=>['status'=>'Në pritje','items'=>count($lineItems),'source'=>'manual']]);
             $pdo->commit();
             hb_delivery_try_plan($pdo);
@@ -138,46 +119,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$orderId || !in_array($newStatus, $allowedStatus, true) || ($newStatus === 'Anuluar' && $reason === '')) {
                 throw new DomainException('Zgjidhni status të vlefshëm dhe shkruani arsyen e anulimit.');
             }
-
             $pdo->beginTransaction();
-            $orderQuery = $pdo->prepare('SELECT statusi, kurier_id FROM me_porosite_online WHERE id = ? FOR UPDATE');
-            $orderQuery->execute([$orderId]);
-            $order = $orderQuery->fetch();
-            if (!$order) {
-                throw new DomainException('Porosia nuk u gjet.');
-            }
-            $currentStatus = $order['statusi'];
-            $transitions = [
-                'Në pritje' => ['Në përgatitje', 'Anuluar'],
-                'Në përgatitje' => ['Në rrugë', 'Anuluar'],
-                'Në rrugë' => ['Dorëzuar', 'Anuluar'],
-            ];
-            if (!in_array($newStatus, $transitions[$currentStatus] ?? [], true)
-                || ($newStatus === 'Në rrugë' && $order['kurier_id'] === null)
-                || ($isCourier && ((int) $order['kurier_id'] !== $current_user_id
-                    || !in_array($currentStatus, ['Në përgatitje', 'Në rrugë'], true)
-                    || !in_array($newStatus, ['Në rrugë', 'Dorëzuar', 'Anuluar'], true)))) {
-                throw new DomainException('Ky ndryshim statusi nuk lejohet për këtë porosi.');
-            }
-            if ($newStatus === 'Anuluar') {
-                restore_order_stock($pdo, $orderId, $current_user_id);
-            }
-            $cancelledBy = $newStatus === 'Anuluar' ? ($isCourier ? 'kurieri' : 'stafi') : null;
-            $deliveryDate = $newStatus === 'Dorëzuar' ? date('Y-m-d H:i:s') : null;
-            $pdo->prepare(
-                'UPDATE me_porosite_online SET statusi = ?, data_dorezimit = ?,
-                 anuluar_nga = ?, arsyeja_anullimit = ? WHERE id = ?'
-            )->execute([$newStatus, $deliveryDate, $cancelledBy, $newStatus === 'Anuluar' ? substr($reason, 0, 255) : null, $orderId]);
-            $pdo->prepare(
-                'INSERT INTO me_porosi_statuset (porosia_id, statusi, nga_user_id, shenim) VALUES (?, ?, ?, ?)'
-            )->execute([$orderId, $newStatus, $current_user_id, $newStatus === 'Anuluar' ? substr($reason, 0, 255) : null]);
-            $pdo->prepare(
-                "INSERT INTO me_admin_njoftimet (lloji,titulli,mesazhi,roli_target,ref_tipi,ref_id)
-                 VALUES ('porosi','U përditësua statusi i porosisë',?,'te_gjithe','porosi',?)"
-            )->execute(["Porosia #{$orderId}: {$currentStatus} → {$newStatus}.", $orderId]);
-            audit_log($pdo, "Ndryshoi porosinë #{$orderId} nga {$currentStatus} në {$newStatus}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'before'=>['status'=>$currentStatus],'after'=>['status'=>$newStatus]]);
+            transition_order_status($pdo,$orderId,$newStatus,$reason,$current_user_id,$isCourier?'kurier':$current_role,(string)($_POST['pagesa_pranuar']??'')==='1');
             $pdo->commit();
             flash_message('Statusi i porosisë u përditësua.');
+            redirect('/admin/shitjet.php');
+        }
+
+        if ($action === 'confirm_picking' && !$isCourier) {
+            $orderId = filter_var($_POST['order_id'] ?? null, FILTER_VALIDATE_INT);
+            if (!$orderId) { throw new DomainException('Porosia nuk është e vlefshme.'); }
+            $pdo->beginTransaction();
+            $orderQuery = $pdo->prepare("SELECT statusi FROM me_porosite_online WHERE id=? FOR UPDATE");
+            $orderQuery->execute([$orderId]);
+            if ($orderQuery->fetchColumn() !== 'Në pritje') { throw new DomainException('Lotet konfirmohen vetëm për porosi në pritje.'); }
+            $movesQuery = $pdo->prepare("SELECT id,batch_id,-sasia AS quantity FROM me_stoku_levizjet WHERE porosia_id=? AND lloji='shitje' AND sasia<0 ORDER BY id FOR UPDATE");
+            $movesQuery->execute([$orderId]);
+            $movements = $movesQuery->fetchAll();
+            if ($movements === []) { throw new DomainException('Porosia nuk ka lëvizje FEFO për konfirmim fizik.'); }
+            $save = $pdo->prepare('INSERT INTO me_porosi_batch_konfirmimet (porosia_id,movement_id,batch_id,sasia,konfirmuar_nga) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE batch_id=VALUES(batch_id),sasia=VALUES(sasia),konfirmuar_nga=VALUES(konfirmuar_nga),konfirmuar_me=CURRENT_TIMESTAMP');
+            foreach ($movements as $movement) { $save->execute([$orderId,$movement['id'],$movement['batch_id'],$movement['quantity'],$current_user_id]); }
+            audit_log($pdo, 'Konfirmoi lotet fizikë për porosinë #' . $orderId, ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'after'=>['confirmed_batches'=>count($movements)]]);
+            $pdo->commit();
+            flash_message('Lotet e rezervuara u konfirmuan fizikisht.');
             redirect('/admin/shitjet.php');
         }
 
@@ -197,19 +161,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $financialColumns = $canViewRevenue ? 'o.totali,' : '';
+$search=trim((string)($_GET['q']??''));$statusFilter=trim((string)($_GET['status']??''));$page=max(1,(int)($_GET['page']??1));$pageSize=25;
+$activeStatuses=['Në pritje','Në përgatitje','Në rrugë'];if($statusFilter!==''&&!in_array($statusFilter,$activeStatuses,true)){$statusFilter='';}
 $orderSql = "SELECT o.id,o.kodi_gjurmimit,o.klienti,o.telefoni,o.data_porosise,
-                    o.qyteti,o.adresa,o.statusi,o.pagesa,o.kurier_id,{$financialColumns}
+                    o.qyteti,o.adresa,o.statusi,o.pagesa,o.statusi_pageses,o.fatura_nr,o.kurier_id,{$financialColumns}
                     u.emri AS emri_kurierit FROM me_porosite_online o
              LEFT JOIN me_perdoruesit u ON u.id = o.kurier_id
-             WHERE o.statusi NOT IN ('Dorëzuar','Anuluar')";
-if ($isCourier) {
-    $orderSql .= ' AND o.kurier_id = :courier_id';
-}
-$orderSql .= ' ORDER BY o.data_porosise ASC';
+             WHERE o.statusi IN ('Në pritje','Në përgatitje','Në rrugë')";
+$filters=[];$filterParams=[];if($isCourier){$filters[]='o.kurier_id=?';$filterParams[]=$current_user_id;}if($statusFilter!==''){$filters[]='o.statusi=?';$filterParams[]=$statusFilter;}if($search!==''){$filters[]='(o.kodi_gjurmimit LIKE ? OR o.klienti LIKE ? OR o.qyteti LIKE ?)';array_push($filterParams,'%'.$search.'%','%'.$search.'%','%'.$search.'%');}if($filters!==[]){$orderSql.=' AND '.implode(' AND ',$filters);}
+$countSql="SELECT COUNT(*) FROM me_porosite_online o WHERE o.statusi IN ('Në pritje','Në përgatitje','Në rrugë')".($filters!==[]?' AND '.implode(' AND ',$filters):'');$countQuery=$pdo->prepare($countSql);$countQuery->execute($filterParams);$totalOrders=(int)$countQuery->fetchColumn();$page=max(1,min($page,max(1,(int)ceil($totalOrders/$pageSize))));
+$orderSql .= ' ORDER BY o.data_porosise ASC LIMIT '.$pageSize.' OFFSET '.(($page-1)*$pageSize);
 $orderQuery = $pdo->prepare($orderSql);
-$orderQuery->execute($isCourier ? ['courier_id' => $current_user_id] : []);
+$orderQuery->execute($filterParams);
 $orders = $orderQuery->fetchAll();
 $orderItems = [];
+$pickingMovements = [];
 if ($orders !== []) {
     $placeholders = implode(',', array_fill(0, count($orders), '?'));
     $itemQuery = $pdo->prepare(
@@ -219,6 +185,9 @@ if ($orders !== []) {
     foreach ($itemQuery->fetchAll() as $item) {
         $orderItems[$item['porosia_id']][] = $item;
     }
+    $movementQuery = $pdo->prepare("SELECT l.porosia_id,l.id,l.batch_id,-l.sasia AS sasia,b.nr_batch,b.data_skadence,c.movement_id AS confirmed FROM me_stoku_levizjet l JOIN me_stoku_batch b ON b.id=l.batch_id LEFT JOIN me_porosi_batch_konfirmimet c ON c.movement_id=l.id WHERE l.porosia_id IN ({$placeholders}) AND l.lloji='shitje' AND l.sasia<0 ORDER BY l.porosia_id,l.id");
+    $movementQuery->execute(array_column($orders, 'id'));
+    foreach ($movementQuery->fetchAll() as $move) { $pickingMovements[$move['porosia_id']][] = $move; }
 }
 $products = $pdo->query(
     "SELECT id, sku, emri, cmimi, stoku_aktual FROM me_produktet_stoku
@@ -288,19 +257,21 @@ orderItems.addEventListener('click', (event) => {
 <section class="panel active-orders-panel" aria-labelledby="active-orders-heading">
     <div class="delivery-order-heading"><h2 id="active-orders-heading"><?= $isCourier ? 'Porositë e caktuara për ju' : 'Porositë aktive' ?></h2>
         <a class="btn secondary small" href="<?= e(app_url('/admin/kalendari.php')) ?>">Shiko kalendarin e porosive</a></div>
+    <form method="get" class="filters"><label class="field"><span>Kërko kod, klient ose qytet</span><input name="q" value="<?= e($search) ?>" maxlength="100"></label><label class="field"><span>Statusi</span><select name="status"><option value="">Të gjitha</option><?php foreach($activeStatuses as $option): ?><option value="<?= e($option) ?>" <?= $statusFilter===$option?'selected':'' ?>><?= e($option) ?></option><?php endforeach; ?></select></label><button class="btn secondary">Filtro</button></form>
     <?php if ($orders === []): ?><p class="empty">Nuk ka porosi aktive në këtë listë.</p>
     <?php else: ?><div class="table-wrap"><table><thead><tr><th>Porosia / Klienti</th><th>Artikujt</th><th>Adresa</th><?php if ($canViewRevenue): ?><th>Totali</th><?php endif; ?><th>Kurieri</th><th>Statusi & veprimet</th></tr></thead><tbody>
     <?php foreach ($orders as $order): ?>
         <tr><td><strong><?= e($order['kodi_gjurmimit']) ?></strong><br><?= e($order['klienti']) ?><br><span class="help"><?= e($order['telefoni']) ?> · <?= e($order['data_porosise']) ?></span></td>
             <td><?php foreach ($orderItems[$order['id']] ?? [] as $item): ?><?= e($item['emri_produktit']) ?> × <?= e($item['sasia']) ?><br><?php endforeach; ?></td>
             <td><?= e($order['qyteti']) ?><br><?= e($order['adresa']) ?></td>
-            <?php if ($canViewRevenue): ?><td><?= e(number_format((float) $order['totali'], 2)) ?> €<br><span class="help"><?= e($order['pagesa']) ?></span></td><?php endif; ?>
+            <?php if ($canViewRevenue): ?><td><?= e(number_format((float) $order['totali'], 2)) ?> €<br><span class="help"><?= e($order['pagesa']) ?> · <?= e($order['statusi_pageses']) ?></span><br><a class="text-link" href="<?= e(app_url('/admin/fatura.php?id=' . $order['id'])) ?>">Fatura</a></td><?php endif; ?>
             <td>
                 <?php if (!$isCourier): ?><form method="post" class="inline-form"><?= csrf_field() ?><input type="hidden" name="action" value="assign_courier"><input type="hidden" name="order_id" value="<?= e($order['id']) ?>">
                     <select name="kurier_id" aria-label="Cakto kurierin" required><option value="">Cakto kurier</option><?php foreach ($couriers as $courier): ?><option value="<?= e($courier['id']) ?>" <?= (int) $order['kurier_id'] === (int) $courier['id'] ? 'selected' : '' ?>><?= e($courier['emri']) ?></option><?php endforeach; ?></select><button class="btn secondary small" type="submit">Ruaj</button></form>
                 <?php else: ?><?= e($order['emri_kurierit'] ?? $current_name) ?><?php endif; ?>
             </td>
             <td><span class="badge"><?= e($order['statusi']) ?></span>
+                <?php if (!$isCourier && $order['statusi'] === 'Në pritje' && !empty($pickingMovements[$order['id']])): ?><details style="margin-top:8px"><summary>Konfirmo lotet fizikisht</summary><?php foreach($pickingMovements[$order['id']] as $move): ?><p class="help"><?= e($move['nr_batch']) ?> · skad. <?= e($move['data_skadence'] ?? 'pa datë') ?> · sasia <?= e($move['sasia']) ?> <?= $move['confirmed'] ? '✓ konfirmuar' : '' ?></p><?php endforeach; ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="confirm_picking"><input type="hidden" name="order_id" value="<?= e($order['id']) ?>"><label><input type="checkbox" required> Kam kontrolluar që produktet fizike përputhen me lotet e listuara.</label><button class="btn secondary small" type="submit">Regjistro konfirmimin</button></form></details><?php endif; ?>
                 <form method="post" style="margin-top:8px;display:grid;gap:6px"><?= csrf_field() ?><input type="hidden" name="action" value="update_status"><input type="hidden" name="order_id" value="<?= e($order['id']) ?>">
                     <select name="statusi" required>
                         <?php foreach (($order['statusi'] === 'Në pritje' ? ['Në përgatitje','Anuluar'] : ($order['statusi'] === 'Në përgatitje' ? ['Në rrugë','Anuluar'] : ['Dorëzuar','Anuluar'])) as $status): ?>
@@ -309,9 +280,10 @@ orderItems.addEventListener('click', (event) => {
                         <?php endforeach; ?>
                     </select>
                     <input name="arsyeja" maxlength="255" placeholder="Arsyeja (e detyrueshme për anulim)">
+                    <?php if ($order['statusi'] === 'Në rrugë'): ?><label class="help"><input type="checkbox" name="pagesa_pranuar" value="1"> Pagesa cash u pranua te klienti</label><?php endif; ?>
                     <button class="btn small" type="submit">Përditëso</button>
                 </form></td></tr>
     <?php endforeach; ?>
-    </tbody></table></div><?php endif; ?>
+    </tbody></table></div><nav class="pagination" aria-label="Faqet e porosive"><?php for($p=1;$p<=max(1,(int)ceil($totalOrders/$pageSize));$p++): ?><a class="btn small <?= $p===$page?'':'secondary' ?>" href="<?= e(app_url('/admin/shitjet.php?q='.rawurlencode($search).'&status='.rawurlencode($statusFilter).'&page='.$p)) ?>"><?= e($p) ?></a><?php endfor; ?><span class="help">Gjithsej <?= e($totalOrders) ?> porosi</span></nav><?php endif; ?>
 </section>
 <?php admin_footer(); ?>

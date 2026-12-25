@@ -38,6 +38,8 @@ foreach ($bundleCart as $offerId => $quantity) {
         }
     }
 }
+$cartIsAvailable = count($products) === count($cart) && count($offers) === count($bundleCart)
+    && hb_cart_stock_is_available($cart, $bundleCart, $products, $offers);
 $cartCustomer = customer_schema_ready($pdo) ? current_customer($pdo) : null;
 $settings = $pdo->query('SELECT tarifa_dorezimit, dergesa_falas_mbi FROM me_cilesimet WHERE id=1')->fetch();
 if (!$settings) {
@@ -112,37 +114,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $shipping = $currentSettings['dergesa_falas_mbi'] !== null
                 && $subtotal >= (float) $currentSettings['dergesa_falas_mbi']
                 ? 0.0 : (float) $currentSettings['tarifa_dorezimit'];
-            $trackingCode = generate_tracking_code($pdo);
-            if ($cartCustomer) {
-                $insertOrder = $pdo->prepare(
-                    "INSERT INTO me_porosite_online
-                     (kodi_gjurmimit,burimi,klienti,klient_id,email,telefoni,qyteti,adresa,shenime,
-                      nentotali,tarifa_dorezimit,totali)
-                     VALUES (?,'web',?,?,?,?,?,?,?,?,?,?)"
-                );
-                $insertOrder->execute([
-                    $trackingCode,$customer,$cartCustomer['id'],$email ?: null,$phone,$city,$address,
-                    $notes ?: null,$subtotal,$shipping,$subtotal+$shipping,
-                ]);
-            } else {
-                $insertOrder = $pdo->prepare(
-                    "INSERT INTO me_porosite_online
-                     (kodi_gjurmimit,burimi,klienti,email,telefoni,qyteti,adresa,shenime,
-                      nentotali,tarifa_dorezimit,totali)
-                     VALUES (?,'web',?,?,?,?,?,?,?,?,?)"
-                );
-                $insertOrder->execute([
-                    $trackingCode,$customer,$email ?: null,$phone,$city,$address,$notes ?: null,
-                    $subtotal,$shipping,$subtotal+$shipping,
-                ]);
-            }
-            $orderId = (int) $pdo->lastInsertId();
-            $insertItem = $pdo->prepare(
-                'INSERT INTO me_porosi_items (porosia_id, produkt_id, emri_produktit, cmimi, sasia) VALUES (?, ?, ?, ?, ?)'
-            );
+            $orderLines=[];
             foreach ($currentProducts as $productId => $product) {
-                $insertItem->execute([$orderId, $productId, $product['emri'], $product['cmimi'], $product['quantity']]);
-                reserve_stock($pdo, (int) $productId, (int) $product['quantity'], $orderId, null, true);
+                $orderLines[]=['product_id'=>(int)$productId,'name'=>$product['emri'],'price'=>(float)$product['cmimi'],'quantity'=>(int)$product['quantity'],'allocations'=>[['product_id'=>(int)$productId,'quantity'=>(int)$product['quantity']]]];
             }
             foreach ($bundleCart as $offerId => $bundleQuantity) {
                 $offer = $currentOffers[$offerId];
@@ -152,22 +126,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $names[] = $item['emri'] . ' × ' . $item['sasia'];
                 }
                 $bundleName = mb_strimwidth('Set: ' . $offer['emri'] . ' (' . implode(', ', $names) . ')', 0, 150, '…', 'UTF-8');
-                $insertItem->execute([$orderId, null, $bundleName, $offer['cmimi'], $bundleQuantity]);
+                $allocations=[];
                 foreach ($components as $item) {
-                    reserve_stock(
-                        $pdo,
-                        (int) $item['produkt_id'],
-                        (int) $item['sasia'] * $bundleQuantity,
-                        $orderId,
-                        null,
-                        true
-                    );
+                    $allocations[]=['product_id'=>(int)$item['produkt_id'],'quantity'=>(int)$item['sasia']*(int)$bundleQuantity];
                 }
+                $orderLines[]=['product_id'=>null,'name'=>$bundleName,'price'=>(float)$offer['cmimi'],'quantity'=>(int)$bundleQuantity,'allocations'=>$allocations];
             }
-            $pdo->prepare(
-                'INSERT INTO me_porosi_statuset (porosia_id, statusi, shenim) VALUES (?, ?, ?)'
-            )->execute([$orderId, 'Në pritje', 'Porosi e re nga dyqani online']);
-            insert_admin_notification($pdo, 'porosi', 'Porosi e re online', "U regjistrua porosia {$trackingCode}.", 'te_gjithe', 'porosi', $orderId);
+            $createdOrder=create_order_with_lines($pdo,['name'=>$customer,'customer_id'=>$cartCustomer['id']??null,'email'=>$email,'phone'=>$phone,'city'=>$city,'address'=>$address,'notes'=>$notes],$orderLines,(float)$subtotal,(float)$shipping,'web',null,'Porosi e re nga dyqani online',true);
+            $orderId=$createdOrder['id'];$trackingCode=$createdOrder['tracking_code'];
             $pdo->commit();
             hb_delivery_try_plan($pdo);
             $_SESSION['cart'] = [];
@@ -187,7 +153,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-$cartIsAvailable = count($products) === count($cart) && count($offers) === count($bundleCart);
+$cartIsAvailable = count($products) === count($cart) && count($offers) === count($bundleCart)
+    && hb_cart_stock_is_available($cart, $bundleCart, $products, $offers);
 foreach ($bundleCart as $offerId => $bundleQuantity) {
     if (!isset($offers[$offerId])) {
         $cartIsAvailable = false;

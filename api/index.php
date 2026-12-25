@@ -102,14 +102,14 @@ function api_customer_schema_ready(PDO $pdo): bool
              WHERE TABLE_SCHEMA=DATABASE()
                AND TABLE_NAME IN (
                  'me_klientet','me_klient_favorites','me_klient_preferencat',
-                 'me_klient_login_tentativa','me_ofertat','me_oferta_items'
+                 'me_klient_login_tentativa','me_ofertat','me_oferta_items','me_klient_linket_sigurise'
                )) AS table_count,
             (SELECT COUNT(*) FROM information_schema.COLUMNS
              WHERE TABLE_SCHEMA=DATABASE()
                AND TABLE_NAME='me_porosite_online' AND COLUMN_NAME='klient_id') AS order_owner_column"
     );
     $schema = $query->fetch();
-    return (int) $schema['table_count'] === 6 && (int) $schema['order_owner_column'] === 1;
+    return (int) $schema['table_count'] === 7 && (int) $schema['order_owner_column'] === 1;
 }
 
 function api_customer(PDO $pdo): array
@@ -128,7 +128,7 @@ function api_customer(PDO $pdo): array
         api_error(401, 'CUSTOMER_SESSION_EXPIRED', 'Sign in again to continue.');
     }
     $query = $pdo->prepare(
-        "SELECT id,emri,email FROM me_klientet WHERE id=? AND statusi='Aktiv' LIMIT 1"
+        "SELECT id,emri,email FROM me_klientet WHERE id=? AND statusi='Aktiv' AND email_verifikuar=1 LIMIT 1"
     );
     $query->execute([$customerId]);
     $customer = $query->fetch();
@@ -234,7 +234,7 @@ try {
         try {
             $pdo->beginTransaction();
             $pdo->prepare(
-                'INSERT INTO me_klientet (emri,email,fjalekalimi_hash) VALUES (?,?,?)'
+                'INSERT INTO me_klientet (emri,email,fjalekalimi_hash,email_verifikuar) VALUES (?,?,?,0)'
             )->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT)]);
             $customerId = (int) $pdo->lastInsertId();
             $consented = in_array(1, $consentValues, true);
@@ -250,12 +250,8 @@ try {
                 $consented ? date('Y-m-d H:i:s') : null,
             ]);
             $pdo->commit();
-            unset($_SESSION['user_id'], $_SESSION['username'], $_SESSION['name'], $_SESSION['role'],
-                $_SESSION['last_activity'], $_SESSION['pending_auth_user_id'], $_SESSION['pending_attempt_id']);
-            session_regenerate_id(true);
-            $_SESSION['customer_id'] = $customerId;
-            $_SESSION['customer_last_activity'] = time();
-            api_response(201, ['success' => true, 'data' => ['id' => $customerId, 'name' => $name, 'email' => $email]]);
+            $sent=issue_customer_security_link($pdo,$customerId,'verify_email',$email);
+            api_response(201, ['success' => true, 'data' => ['id' => $customerId, 'name' => $name, 'email' => $email,'verification_required'=>true,'email_sent'=>$sent]]);
         } catch (PDOException $exception) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -287,10 +283,13 @@ try {
             api_error(429, 'LOGIN_RATE_LIMITED', 'Too many sign-in attempts. Try again later.');
         }
         $query = $pdo->prepare(
-            "SELECT id,emri,email,fjalekalimi_hash FROM me_klientet WHERE email=? AND statusi='Aktiv' LIMIT 1"
+            "SELECT id,emri,email,fjalekalimi_hash,email_verifikuar FROM me_klientet WHERE email=? AND statusi='Aktiv' LIMIT 1"
         );
         $query->execute([$email]);
         $customer = $query->fetch();
+        if ($customer && (int)$customer['email_verifikuar'] !== 1) {
+            api_error(403,'EMAIL_VERIFICATION_REQUIRED','Verify your email before signing in.');
+        }
         if (!$customer || strlen($password) > 72 || !password_verify($password, $customer['fjalekalimi_hash'])) {
             $pdo->prepare(
                 'INSERT INTO me_klient_login_tentativa (email,ip,sukses) VALUES (?,?,0)'
@@ -551,8 +550,7 @@ try {
         $otpQuery->execute([$_SESSION['pending_auth_user_id']]);
         $otp = $otpQuery->fetch();
         if (!$user || $user['statusi'] !== 'Aktiv' || !$otp
-            || (int) $otp['tentativa'] >= 5 || strtotime((string) $otp['skadon_me']) <= time()
-            || !password_verify($code, $otp['kodi_hash'])) {
+            || !hb_otp_is_valid($code, (string) $otp['kodi_hash'], (string) $otp['skadon_me'], (int) $otp['tentativa'])) {
             if ($otp && (int) $otp['tentativa'] < 5) {
                 $pdo->prepare('UPDATE me_otp_kodet SET tentativa=tentativa+1 WHERE id=?')->execute([$otp['id']]);
             }
@@ -671,8 +669,11 @@ try {
     }
 
     if ($method === 'GET' && preg_match('~^/orders/track/([A-Za-z0-9]{1,20})$~D', $path, $match)) {
+        if (!tracking_rate_allowed($pdo, $ip)) {
+            api_error(429, 'TRACKING_RATE_LIMITED', 'Too many tracking requests. Try again in one minute.');
+        }
         $query = $pdo->prepare(
-            'SELECT id,kodi_gjurmimit,klienti,qyteti,statusi,totali,tarifa_dorezimit,data_porosise,data_dorezimit,arsyeja_anullimit
+            'SELECT id,kodi_gjurmimit,statusi,totali,tarifa_dorezimit,data_porosise,data_dorezimit
              FROM me_porosite_online WHERE kodi_gjurmimit=? LIMIT 1'
         );
         $query->execute([strtoupper($match[1])]);
@@ -686,21 +687,7 @@ try {
         $itemsQuery->execute([$order['id']]);
         api_response(200, [
             'success' => true,
-            'data' => [
-                'tracking_code' => $order['kodi_gjurmimit'],
-                'customer' => $order['klienti'],
-                'city' => $order['qyteti'],
-                'status' => $order['statusi'],
-                'items' => array_map(static fn(array $item): array => [
-                    'product_name' => $item['emri_produktit'],
-                    'quantity' => (int) $item['sasia'],
-                ], $itemsQuery->fetchAll()),
-                'total' => (float) $order['totali'],
-                'delivery_fee' => (float) $order['tarifa_dorezimit'],
-                'created_at' => $order['data_porosise'],
-                'delivered_at' => $order['data_dorezimit'],
-                'cancellation_reason' => $order['arsyeja_anullimit'],
-            ],
+            'data' => hb_public_order_tracking($order, $itemsQuery->fetchAll()),
         ]);
     }
 
@@ -792,28 +779,12 @@ try {
             $shipping = $settings['dergesa_falas_mbi'] !== null
                 && $subtotal >= (float) $settings['dergesa_falas_mbi']
                 ? 0.0 : (float) $settings['tarifa_dorezimit'];
-            $trackingCode = generate_tracking_code($pdo);
-            $pdo->prepare(
-                "INSERT INTO me_porosite_online
-                 (kodi_gjurmimit,burimi,klienti,email,telefoni,qyteti,adresa,shenime,nentotali,tarifa_dorezimit,totali)
-                 VALUES (?,'manual',?,?,?,?,?,?,?,?,?)"
-            )->execute([
-                $trackingCode,$customer,$email ?: null,$phone,$city,$address,$notes ?: null,
-                $subtotal,$shipping,$subtotal+$shipping,
-            ]);
-            $orderId = (int) $pdo->lastInsertId();
-            $insertItem = $pdo->prepare(
-                'INSERT INTO me_porosi_items (porosia_id,produkt_id,emri_produktit,cmimi,sasia) VALUES (?,?,?,?,?)'
-            );
+            $orderLines=[];
             foreach ($lineItems as $productId => $quantity) {
-                $insertItem->execute([$orderId,$productId,$products[$productId]['emri'],$products[$productId]['cmimi'],$quantity]);
+                $orderLines[]=['product_id'=>(int)$productId,'name'=>$products[$productId]['emri'],'price'=>(float)$products[$productId]['cmimi'],'quantity'=>(int)$quantity,'allocations'=>[['product_id'=>(int)$productId,'quantity'=>(int)$quantity]]];
             }
-            $pdo->prepare(
-                'INSERT INTO me_porosi_statuset (porosia_id,statusi,nga_user_id,shenim) VALUES (?,?,?,?)'
-            )->execute([$orderId,'Në pritje',$user['id'],'Porosi manuale përmes REST API']);
-            foreach ($lineItems as $productId => $quantity) {
-                reserve_stock($pdo,$productId,$quantity,$orderId,(int)$user['id']);
-            }
+            $createdOrder=create_order_with_lines($pdo,['name'=>$customer,'email'=>$email,'phone'=>$phone,'city'=>$city,'address'=>$address,'notes'=>$notes],$orderLines,(float)$subtotal,(float)$shipping,'manual',(int)$user['id'],'Porosi manuale përmes REST API');
+            $trackingCode=$createdOrder['tracking_code'];$orderId=$createdOrder['id'];
             audit_log($pdo, "Krijoi porosinë API {$trackingCode}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'after'=>['status'=>'Në pritje','items'=>count($lineItems),'source'=>'api']]);
             $pdo->commit();
             hb_delivery_try_plan($pdo);
@@ -850,6 +821,7 @@ try {
         if ((!$hasStatus && $courierId === null)
             || ($hasStatus && !in_array($newStatus, ['Në përgatitje','Në rrugë','Dorëzuar','Anuluar'], true))
             || ($newStatus === 'Anuluar' && ($reason === '' || strlen($reason) > 255))
+            || ($newStatus === 'Dorëzuar' && ($input['payment_collected'] ?? false) !== true)
             || ($method === 'PATCH' && array_key_exists('courier_id', $input) && (!$courierId || $courierId < 1))) {
             api_error(422, 'VALIDATION_ERROR', 'Provide a valid status, cancellation reason, or courier_id.');
         }
@@ -885,50 +857,26 @@ try {
                 $newCourierId = $courierId;
                 if ($courierId !== null && hb_delivery_calendar_ready($pdo)) {
                     hb_delivery_assign_next($pdo, $orderId, (int) $courierId, (int) $user['id']);
+                } elseif ($courierId !== null) {
+                    $pdo->prepare('UPDATE me_porosite_online SET kurier_id=? WHERE id=?')->execute([$courierId,$orderId]);
                 }
             }
             $oldStatus = $order['statusi'];
-            if (!$hasStatus) {
-                $newStatus = $oldStatus;
+            if (!$hasStatus) { $newStatus=$oldStatus; }
+            if ($hasStatus) {
+                transition_order_status($pdo,$orderId,$newStatus,$reason,(int)$user['id'],(string)$user['rooli'],($input['payment_collected']??false)===true);
+            } else {
+                if(in_array($oldStatus,['Dorëzuar','Anuluar'],true)){ $pdo->rollBack(); api_error(409,'INVALID_STATUS_TRANSITION','This order cannot be reassigned.'); }
+                $pdo->prepare('INSERT INTO me_porosi_statuset (porosia_id,statusi,nga_user_id,shenim) VALUES (?,?,?,?)')->execute([$orderId,$oldStatus,$user['id'],'U caktua kurieri']);
+                audit_log($pdo,'Caktoi kurierin API për porosinë #' . $orderId,['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'after'=>['status'=>$oldStatus,'courier_id'=>$newCourierId]]);
             }
-            $transitions = [
-                'Në pritje' => ['Në përgatitje','Anuluar'],
-                'Në përgatitje' => ['Në rrugë','Anuluar'],
-                'Në rrugë' => ['Dorëzuar','Anuluar'],
-            ];
-            if (($hasStatus && !in_array($newStatus, $transitions[$oldStatus] ?? [], true))
-                || (!$hasStatus && in_array($oldStatus, ['Dorëzuar','Anuluar'], true))
-                || ($newStatus === 'Në rrugë' && $newCourierId === null)
-                || ($user['rooli'] === 'kurier'
-                    && ((int) $order['kurier_id'] !== (int) $user['id']
-                        || !in_array($oldStatus, ['Në përgatitje','Në rrugë'], true)
-                        || !in_array($newStatus, ['Në rrugë','Dorëzuar','Anuluar'], true)))) {
-                $pdo->rollBack();
-                api_error(409, 'INVALID_STATUS_TRANSITION', 'This order cannot transition to the requested status.');
-            }
-            if ($newStatus === 'Anuluar') {
-                restore_order_stock($pdo, $orderId, (int) $user['id']);
-            }
-            $cancelledBy = $newStatus === 'Anuluar' ? ($user['rooli'] === 'kurier' ? 'kurieri' : 'stafi') : null;
-            $deliveredAt = $newStatus === 'Dorëzuar' ? date('Y-m-d H:i:s') : null;
-            $pdo->prepare(
-                'UPDATE me_porosite_online SET statusi=?,kurier_id=?,data_dorezimit=?,
-                 anuluar_nga=?,arsyeja_anullimit=? WHERE id=?'
-            )->execute([
-                $newStatus,$newCourierId,$deliveredAt,$cancelledBy,
-                $newStatus === 'Anuluar' ? $reason : null,$orderId,
-            ]);
-            $pdo->prepare(
-                'INSERT INTO me_porosi_statuset (porosia_id,statusi,nga_user_id,shenim) VALUES (?,?,?,?)'
-            )->execute([$orderId,$newStatus,$user['id'],$newStatus === 'Anuluar' ? $reason : ($courierId !== null ? 'U caktua kurieri' : null)]);
-            audit_log($pdo, "Përditësoi porosinë API #{$orderId} në {$newStatus}", ['module'=>'sales','object_type'=>'order','object_id'=>$orderId,'before'=>['status'=>$oldStatus],'after'=>['status'=>$newStatus,'courier_id'=>$newCourierId]]);
             $pdo->commit();
             api_response(200, ['success'=>true,'data'=>['id'=>$orderId,'status'=>$newStatus,'courier_id'=>$newCourierId]]);
         } catch (DomainException $exception) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            api_error(409, 'STOCK_RESTORATION_FAILED', $exception->getMessage());
+            api_error(409, 'ORDER_OPERATION_FAILED', $exception->getMessage());
         } catch (PDOException $exception) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();

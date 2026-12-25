@@ -44,6 +44,9 @@ if (!session_tracking_touch($pdo, 'staff', $current_user_id, $current_name, $cur
 $pagePermissions = [
     'dashboard.php' => ['admin', 'farmacist'],
     'produkte.php' => ['admin', 'farmacist'],
+    'kategorite.php' => ['admin'],
+    'fatura.php' => ['admin', 'farmacist'],
+    'pagesa.php' => ['admin'],
     'shitjet.php' => ['admin', 'farmacist', 'kurier'],
     'kalendari.php' => ['admin', 'farmacist', 'kurier'],
     'historiku.php' => ['admin', 'farmacist', 'kurier'],

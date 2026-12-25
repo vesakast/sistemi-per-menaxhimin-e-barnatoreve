@@ -14,6 +14,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
     if (!$ready) {
         $error = 'Për llogaritë e klientëve duhet të zbatohet migrimi SQL 001 nga dosja database/migrations.';
+    } elseif ($action === 'verify_email') {
+        $token = trim((string) ($_POST['token'] ?? ''));
+        $pdo->beginTransaction();
+        $customerId = consume_customer_security_token($pdo, $token, 'verify_email');
+        if (!$customerId) {
+            $pdo->rollBack();
+            $error = 'Lidhja e verifikimit ka skaduar ose është përdorur.';
+        } else {
+            complete_customer_email_verification($pdo, $customerId);
+            $pdo->commit();
+            $_SESSION['_store_notice'] = 'Email-i u verifikua. Tani mund të hysh në llogari.';
+            redirect('/web/llogaria.php?pas=hyrje');
+        }
+        $mode = 'verifiko';
+    } elseif ($action === 'resend_verification') {
+        if (!tracking_rate_allowed($pdo, substr((string)($_SERVER['REMOTE_ADDR']??'unknown'),0,45), 5, 'customer-account-recovery')) { $error='Shumë kërkesa. Provo përsëri pas një minute.'; $mode='verifiko'; }
+        else {
+        $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+        if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $query = $pdo->prepare("SELECT id,email FROM me_klientet WHERE email=? AND email_verifikuar=0 AND statusi='Aktiv' LIMIT 1");
+            $query->execute([$email]);
+            $found = $query->fetch();
+            if ($found) { issue_customer_security_link($pdo, (int) $found['id'], 'verify_email', $found['email']); }
+            $notice = 'Nëse llogaria ekziston dhe pret verifikim, lidhja u dërgua.';
+        }
+        $mode = 'verifiko';
+        }
+    } elseif ($action === 'forgot_password') {
+        if (!tracking_rate_allowed($pdo, substr((string)($_SERVER['REMOTE_ADDR']??'unknown'),0,45), 5, 'customer-account-recovery')) { $error='Shumë kërkesa. Provo përsëri pas një minute.'; $mode='harrova'; }
+        else {
+        $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) && strlen($email) <= 100) {
+            $query = $pdo->prepare("SELECT id,email FROM me_klientet WHERE email=? AND statusi='Aktiv' AND email_verifikuar=1 LIMIT 1");
+            $query->execute([$email]);
+            $found = $query->fetch();
+            if ($found) {
+                issue_customer_security_link($pdo, (int) $found['id'], 'reset_password', $found['email']);
+            }
+        }
+        if ($error === '') { $notice = 'Nëse ekziston llogaria e verifikuar për atë email, dërguam lidhjen e rikuperimit.'; }
+        $mode = 'harrova';
+        }
+    } elseif ($action === 'reset_password') {
+        $token = trim((string) ($_POST['token'] ?? ''));
+        $password = (string) ($_POST['password'] ?? '');
+        $confirmation = (string) ($_POST['password_confirmation'] ?? '');
+        if (!preg_match('/^[a-f0-9]{64}$/D', $token) || strlen($password) < 12 || strlen($password) > 72 || !hash_equals($password, $confirmation)) {
+            $error = 'Kontrollo lidhjen dhe fjalëkalimin e ri (12–72 byte).';
+        } else {
+            $pdo->beginTransaction();
+            $customerId = consume_customer_security_token($pdo, $token, 'reset_password');
+            if (!$customerId) {
+                $pdo->rollBack();
+                $error = 'Lidhja e rikuperimit ka skaduar ose është përdorur.';
+            } else {
+                complete_customer_password_reset($pdo, $customerId, $password);
+                $pdo->commit();
+                $_SESSION['_store_notice'] = 'Fjalëkalimi u ndryshua. Hyr me fjalëkalimin e ri.';
+                redirect('/web/llogaria.php?pas=hyrje');
+            }
+        }
+        $mode = 'rivendos';
     } elseif ($action === 'favorite') {
         $customer = current_customer($pdo);
         $productId = filter_var($_POST['product_id'] ?? null, FILTER_VALIDATE_INT);
@@ -102,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try {
                     $pdo->beginTransaction();
                     $pdo->prepare(
-                        "INSERT INTO me_klientet (emri,email,fjalekalimi_hash) VALUES (?,?,?)"
+                        "INSERT INTO me_klientet (emri,email,fjalekalimi_hash,email_verifikuar) VALUES (?,?,?,0)"
                     )->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT)]);
                     $customerId = (int) $pdo->lastInsertId();
                     $pdo->prepare('INSERT INTO me_klient_preferencat (klient_id) VALUES (?)')
@@ -118,13 +180,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         )->execute([$newProducts, $discounts, $offers, $customerId]);
                     }
                     $pdo->commit();
-                    unset($_SESSION['user_id'], $_SESSION['username'], $_SESSION['name'], $_SESSION['role'],
-                        $_SESSION['last_activity'], $_SESSION['pending_auth_user_id'], $_SESSION['pending_attempt_id']);
-                    session_regenerate_id(true);
-                    $_SESSION['customer_id'] = $customerId;
-                    $_SESSION['customer_last_activity'] = time();
-                    session_tracking_open($pdo, 'customer', $customerId, $name, 'Klient');
-                    redirect('/web/llogaria.php?pas=porosite');
+                    if (issue_customer_security_link($pdo, $customerId, 'verify_email', $email)) {
+                        $notice = 'Llogaria u krijua. Kontrollo email-in për lidhjen e verifikimit.';
+                    } else {
+                        $error = 'Llogaria u krijua, por email-i i verifikimit nuk u dërgua. Konfiguro SMTP dhe kërko lidhje të re.';
+                    }
                 } catch (PDOException $exception) {
                     if ($pdo->inTransaction()) {
                         $pdo->rollBack();
@@ -148,12 +208,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = 'Shumë përpjekje hyrjeje. Provo përsëri pas 15 minutash.';
             } else {
                 $query = $pdo->prepare(
-                    "SELECT id,emri,email,fjalekalimi_hash FROM me_klientet
+                    "SELECT id,emri,email,fjalekalimi_hash,email_verifikuar FROM me_klientet
                      WHERE email=? AND statusi='Aktiv' LIMIT 1"
                 );
                 $query->execute([$email]);
                 $found = $query->fetch();
-                if (!$found || strlen($password) > 72 || !password_verify($password, $found['fjalekalimi_hash'])) {
+                if ($found && (int) $found['email_verifikuar'] !== 1) {
+                    $error = 'Verifiko fillimisht email-in nga lidhja që të dërguam.';
+                } elseif (!$found || strlen($password) > 72 || !password_verify($password, $found['fjalekalimi_hash'])) {
                     $pdo->prepare(
                         'INSERT INTO me_klient_login_tentativa (email,ip,sukses) VALUES (?,?,0)'
                     )->execute([$email, $ip]);
@@ -191,7 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $customer = $ready ? current_customer($pdo) : null;
-$notice = (string) ($_SESSION['_store_notice'] ?? '');
+$notice = (string) ($_SESSION['_store_notice'] ?? $notice);
 unset($_SESSION['_store_notice']);
 $favoriteProducts = [];
 $orders = [];
@@ -235,6 +297,17 @@ web_header('Llogaria');
 <?php elseif (!$customer): ?>
     <section class="auth-panel content-card" data-reveal>
         <p class="auth-intro">Përdor email-in për t’u identifikuar, ose krijo llogari për t’i mbajtur porositë dhe preferencat në një vend.</p>
+        <?php if (in_array($mode, ['verifiko', 'harrova', 'rivendos'], true)): ?>
+            <?php if ($mode === 'harrova'): ?>
+                <h2>Rikupero fjalëkalimin</h2><p>Do të dërgojmë lidhje njëpërdorimëshe që skadon pas 30 minutash.</p>
+                <form method="post" class="form-stack"><?= '<input type="hidden" name="_csrf_token" value="' . e(csrf_token()) . '">' ?><input type="hidden" name="action" value="forgot_password"><label class="field">Email<input type="email" name="email" maxlength="100" required></label><button class="btn btn-forest">Dërgo lidhjen</button></form>
+            <?php elseif ($mode === 'rivendos'): ?>
+                <h2>Vendos fjalëkalim të ri</h2><form method="post" class="form-stack"><input type="hidden" name="_csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="reset_password"><input type="hidden" name="token" value="<?= e($_GET['token'] ?? $_POST['token'] ?? '') ?>"><label class="field">Fjalëkalimi i ri<input type="password" name="password" minlength="12" maxlength="72" required></label><label class="field">Përsërite<input type="password" name="password_confirmation" minlength="12" maxlength="72" required></label><button class="btn btn-forest">Ndrysho fjalëkalimin</button></form>
+            <?php else: ?>
+                <h2>Verifiko email-in</h2><form method="post" class="form-stack"><input type="hidden" name="_csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="verify_email"><input type="hidden" name="token" value="<?= e($_GET['token'] ?? $_POST['token'] ?? '') ?>"><button class="btn btn-forest">Verifiko email-in</button></form><form method="post" class="form-stack"><input type="hidden" name="_csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="resend_verification"><label class="field">Dërgo lidhjen përsëri<input type="email" name="email" maxlength="100" required></label><button class="btn btn-outline-forest">Dërgo përsëri</button></form>
+            <?php endif; ?>
+            <a class="text-link" href="<?= e(app_url('/web/llogaria.php?pas=hyrje')) ?>">Kthehu te hyrja</a>
+        <?php else: ?>
         <div class="auth-tabs" role="tablist">
             <a class="<?= $mode !== 'regjistrohu' ? 'is-active' : '' ?>" href="<?= e(app_url('/web/llogaria.php?pas=hyrje')) ?>">Hyr</a>
             <a class="<?= $mode === 'regjistrohu' ? 'is-active' : '' ?>" href="<?= e(app_url('/web/llogaria.php?pas=regjistrohu')) ?>">Krijo llogari</a>
@@ -260,6 +333,8 @@ web_header('Llogaria');
             <?php endif; ?>
             <button class="btn btn-forest" type="submit"><?= $mode === 'regjistrohu' ? 'Krijo llogari' : 'Hyr në llogari' ?></button>
         </form>
+        <?php if ($mode !== 'regjistrohu'): ?><a class="text-link" href="<?= e(app_url('/web/llogaria.php?pas=harrova')) ?>">Kam harruar fjalëkalimin</a><form method="post" class="form-stack"><input type="hidden" name="_csrf_token" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="resend_verification"><label class="field">Nuk e ke verifikuar email-in? Shkruaj email-in<input type="email" name="email" maxlength="100" required></label><button class="btn btn-outline-forest">Dërgo verifikimin përsëri</button></form><?php endif; ?>
+        <?php endif; ?>
     </section>
 <?php else: ?>
     <section class="account-welcome content-card" data-reveal>

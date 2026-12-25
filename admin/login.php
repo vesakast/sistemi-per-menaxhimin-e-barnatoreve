@@ -31,10 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $submittedCode = (string) ($_POST['otp_code'] ?? '');
 
         if ($user && $user['statusi'] === 'Aktiv' && $otp
-            && (int) $otp['tentativa'] < 5
-            && strtotime((string) $otp['skadon_me']) > time()
-            && preg_match('/^\d{6}$/D', $submittedCode)
-            && password_verify($submittedCode, $otp['kodi_hash'])) {
+            && hb_otp_is_valid($submittedCode, (string) $otp['kodi_hash'], (string) $otp['skadon_me'], (int) $otp['tentativa'])) {
             $pdo->beginTransaction();
             $pdo->prepare('UPDATE me_otp_kodet SET perdorur = 1 WHERE id = ?')->execute([$otp['id']]);
             $pdo->prepare('UPDATE me_perdoruesit SET hyrja_e_fundit = NOW() WHERE id = ?')->execute([$userId]);

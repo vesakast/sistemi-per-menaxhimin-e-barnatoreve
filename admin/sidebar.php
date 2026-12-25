@@ -5,12 +5,14 @@ $navigation = [
         ['Puna ditore', [
             ['dashboard.php', '⌂', 'Dashboard'],
             ['produkte.php', '✿', 'Produktet & stoku'],
+            ['kategorite.php', '▦', 'Kategoritë'],
             ['shitjet.php', '↗', 'Porositë aktive'],
             ['kalendari.php', '▦', 'Kalendari i porosive'],
             ['historiku.php', '◷', 'Historiku'],
         ]],
         ['Menaxhimi', [
             ['raportet.php', '▤', 'Raportet'],
+            ['pagesa.php', '€', 'Pagesat & faturat'],
             ['ofertat.php', '◇', 'Setet & ofertat'],
             ['mesazhet.php', '✉', 'Mesazhet'],
             ['perdoruesit.php', '♙', 'Përdoruesit'],

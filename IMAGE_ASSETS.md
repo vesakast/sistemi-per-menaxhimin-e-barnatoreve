@@ -6,6 +6,8 @@ Imazhet dhe videot e përdorura nga dyqani ruhen në `web-images/`; faqet përdo
 
 Ky manifest regjistron skedarët që përdoren në instalimin lokal; dosja `web-images/` përjashtohet nga GitHub dhe manifesti nuk dokumenton lejen e shpërndarjes për secilin aset. Në një instalim tjetër, shto vetëm skedarë që ke të drejtë t'i shpërndash.
 
+`assets/demo-herb.svg` është ilustrim vektorial origjinal i krijuar brenda projektit për seed-in demonstrues; nuk përdor material të palës së tretë dhe mund të shpërndahet bashkë me projektin. Ky shënim nuk ndryshon të drejtat për fotografitë ose videot e listuara më poshtë.
+
 ## Sfondi, identiteti dhe seksionet
 
 | Skedari | Përdorimi | Gjendja aktuale |

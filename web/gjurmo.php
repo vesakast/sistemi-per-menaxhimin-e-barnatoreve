@@ -7,9 +7,11 @@ $trackingCode = strtoupper(trim((string) ($_GET['code'] ?? $_GET['kodi_gjurmimit
 $order = null;
 $items = [];
 $history = [];
-if ($trackingCode !== '' && preg_match('/^[A-Z0-9]{1,20}$/D', $trackingCode)) {
+$trackingLimited = $trackingCode !== ''
+    && !tracking_rate_allowed($pdo, substr((string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 0, 45));
+if (!$trackingLimited && $trackingCode !== '' && preg_match('/^[A-Z0-9]{1,20}$/D', $trackingCode)) {
     $query = $pdo->prepare(
-        'SELECT id, kodi_gjurmimit, statusi, totali, tarifa_dorezimit, data_porosise, data_dorezimit, arsyeja_anullimit
+        'SELECT id, kodi_gjurmimit, statusi, totali, tarifa_dorezimit, data_porosise, data_dorezimit
          FROM me_porosite_online WHERE kodi_gjurmimit = ? LIMIT 1'
     );
     $query->execute([$trackingCode]);
@@ -19,7 +21,7 @@ if ($trackingCode !== '' && preg_match('/^[A-Z0-9]{1,20}$/D', $trackingCode)) {
         $itemQuery->execute([$order['id']]);
         $items = $itemQuery->fetchAll();
         $historyQuery = $pdo->prepare(
-            'SELECT statusi, shenim, koha FROM me_porosi_statuset WHERE porosia_id = ? ORDER BY koha, id'
+            'SELECT statusi, koha FROM me_porosi_statuset WHERE porosia_id = ? ORDER BY koha, id'
         );
         $historyQuery->execute([$order['id']]);
         $history = $historyQuery->fetchAll();
@@ -39,18 +41,17 @@ web_header('Gjurmimi i porosisë');
         <button class="btn" type="submit">Shfaq statusin</button>
     </form>
 </section>
-<?php if ($trackingCode !== '' && !$order): ?><div class="alert error" role="alert">Nuk gjetëm porosi me këtë kod. Kontrollo shkronjat dhe numrat, pastaj provo sërish.</div><?php endif; ?>
+<?php if ($trackingLimited): ?><div class="alert error" role="alert">U arrit kufiri i kërkimeve. Provo përsëri pas një minute.</div><?php elseif ($trackingCode !== '' && !$order): ?><div class="alert error" role="alert">Nuk gjetëm porosi me këtë kod. Kontrollo shkronjat dhe numrat, pastaj provo sërish.</div><?php endif; ?>
 <?php if ($order): ?>
     <section class="content-card">
         <div class="section-heading"><div><p class="eyebrow">Kodi i porosisë</p><span class="tracking-code"><?= e($order['kodi_gjurmimit']) ?></span></div>
             <span class="badge <?= $order['statusi'] === 'Dorëzuar' ? 'green' : ($order['statusi'] === 'Anuluar' ? 'red' : '') ?>"><?= e($order['statusi']) ?></span></div>
         <p>Porositur më <?= e($order['data_porosise']) ?><?php if ($order['data_dorezimit']): ?> · Dorëzuar më <?= e($order['data_dorezimit']) ?><?php endif; ?></p>
-        <?php if ($order['statusi'] === 'Anuluar' && $order['arsyeja_anullimit']): ?><p class="notice">Arsyeja e anulimit: <?= e($order['arsyeja_anullimit']) ?></p><?php endif; ?>
         <h2>Artikujt</h2><div class="table-wrap"><table><thead><tr><th>Produkti</th><th>Sasia</th><th>Çmimi</th></tr></thead><tbody>
             <?php foreach ($items as $item): ?><tr><td><?= e($item['emri_produktit']) ?></td><td><?= e($item['sasia']) ?></td><td><?= e(number_format((float) $item['cmimi'] * (int) $item['sasia'], 2)) ?> €</td></tr><?php endforeach; ?>
         </tbody></table></div>
         <p>Nëntotali <?= e(number_format((float) $order['totali'] - (float) $order['tarifa_dorezimit'], 2)) ?> € · Dërgesa <?= e(number_format((float) $order['tarifa_dorezimit'], 2)) ?> € · <strong>Totali <?= e(number_format((float) $order['totali'], 2)) ?> €</strong></p>
-        <h2>Përditësimet e porosisë</h2><ol><?php foreach ($history as $event): ?><li><strong><?= e($event['statusi']) ?></strong> · <?= e($event['koha']) ?><?php if ($event['shenim']): ?> — <?= e($event['shenim']) ?><?php endif; ?></li><?php endforeach; ?></ol>
+        <h2>Përditësimet e porosisë</h2><ol><?php foreach ($history as $event): ?><li><strong><?= e($event['statusi']) ?></strong> · <?= e($event['koha']) ?></li><?php endforeach; ?></ol>
     </section>
 <?php endif; ?>
 <?php web_footer(); ?>

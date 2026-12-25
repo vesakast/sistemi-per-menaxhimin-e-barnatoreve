@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/auth_check.php';
+require_once __DIR__ . '/_inventory.php';
 
 $error = '';
 $editProduct = null;
@@ -141,6 +142,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash_message('Gjendja e produktit u përditësua.');
             redirect('/admin/produkte.php');
         }
+
+        if ($action === 'adjust_stock') {
+            $batchId = filter_var($_POST['batch_id'] ?? null, FILTER_VALIDATE_INT);
+            $quantity = filter_var($_POST['sasia'] ?? null, FILTER_VALIDATE_INT);
+            $direction = (string) ($_POST['drejtimi'] ?? '');
+            $reason = trim((string) ($_POST['arsyeja'] ?? ''));
+            adjust_batch_stock($pdo,(int)$batchId,(int)$quantity,$direction,$reason,$current_user_id);
+            flash_message('Korrigjimi u regjistrua në lëvizjet e stokut.');
+            redirect('/admin/produkte.php');
+        }
     } catch (DomainException $exception) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -165,11 +176,16 @@ $products = $pdo->query(
             stoku_minimal, statusi_stokut, skadenca_me_e_afert
      FROM me_produktet_stoku ORDER BY emri'
 )->fetchAll();
+$search=trim((string)($_GET['q']??'')); $activeFilter=(string)($_GET['aktiv']??''); $page=max(1,(int)($_GET['page']??1)); $pageSize=25;
+$where=['1=1'];$params=[];if($search!==''){$where[]='(emri LIKE ? OR sku LIKE ?)';$params[]='%'.$search.'%';$params[]='%'.$search.'%';}if(in_array($activeFilter,['0','1'],true)){$where[]='aktiv=?';$params[]=(int)$activeFilter;}
+$filterSql=implode(' AND ',$where);$countQuery=$pdo->prepare("SELECT COUNT(*) FROM me_produktet_stoku WHERE {$filterSql}");$countQuery->execute($params);$totalProducts=(int)$countQuery->fetchColumn();$page=max(1,min($page,max(1,(int)ceil($totalProducts/$pageSize))));
+$catalogQuery=$pdo->prepare("SELECT id,sku,emri,cmimi,aktiv,i_dukshem_ne_web,stoku_aktual,stoku_minimal,statusi_stokut,skadenca_me_e_afert FROM me_produktet_stoku WHERE {$filterSql} ORDER BY emri LIMIT {$pageSize} OFFSET ".(($page-1)*$pageSize));$catalogQuery->execute($params);$catalogProducts=$catalogQuery->fetchAll();
 $batches = $pdo->query(
-    'SELECT b.nr_batch, b.sasia, b.data_skadence, p.emri
+    'SELECT b.id,b.nr_batch, b.sasia, b.data_skadence, p.emri
      FROM me_stoku_batch b JOIN me_produktet p ON p.id = b.produkt_id
      ORDER BY b.data_krijimit DESC, b.id DESC LIMIT 10'
 )->fetchAll();
+$allBatches = $pdo->query('SELECT b.id,b.nr_batch,b.sasia,p.emri FROM me_stoku_batch b JOIN me_produktet p ON p.id=b.produkt_id ORDER BY p.emri,b.nr_batch')->fetchAll();
 $formProduct = $editProduct ?? [];
 
 admin_header('Produktet & stoku');
@@ -217,6 +233,7 @@ render_flash();
         </form>
     </section>
 </div>
+<section class="panel"><h2>Korrigjo stokun</h2><p class="panel-intro">Përdore për produkte të dëmtuara, të skaduara ose diferenca inventarizimi. Arsyeja dhe përdoruesi regjistrohen në lëvizjet e stokut.</p><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="adjust_stock"><label class="field"><span>Batch-i</span><select name="batch_id" required><option value="">Zgjidh</option><?php foreach($allBatches as $batch): ?><option value="<?= e($batch['id']) ?>"><?= e($batch['emri']) ?> · <?= e($batch['nr_batch']) ?> · stok <?= e($batch['sasia']) ?></option><?php endforeach; ?></select></label><label class="field"><span>Veprimi</span><select name="drejtimi"><option value="hiq">Hiq nga stoku</option><option value="shto">Shto në stok</option></select></label><label class="field"><span>Sasia</span><input name="sasia" type="number" min="1" max="100000" required></label><label class="field"><span>Arsyeja</span><input name="arsyeja" maxlength="500" placeholder="Dëmtuar, skaduar, diferencë inventarizimi…" required></label><button class="btn" type="submit">Regjistro korrigjimin</button></form></section>
 <section class="panel batch-history-panel">
     <div class="panel-heading-copy"><h2>Batch-et e fundit</h2><p class="panel-intro">Pranimet më të fundit të stokut dhe sasitë përkatëse.</p></div>
     <div class="table-wrap"><table><thead><tr><th>Produkt</th><th>Batch</th><th>Sasia</th><th>Skadenca</th></tr></thead><tbody>
@@ -225,16 +242,18 @@ render_flash();
     </tbody></table></div>
 </section>
 <section class="panel">
-    <h2>Katalogu dhe gjendja e stokut</h2>
+    <div class="topline"><h2>Katalogu dhe gjendja e stokut</h2><?php if($current_role==='admin'): ?><a class="btn secondary small" href="<?= e(app_url('/admin/kategorite.php')) ?>">Menaxho kategoritë</a><?php endif; ?></div>
+    <form method="get" class="filters"><label class="field"><span>Kërko SKU ose produkt</span><input name="q" value="<?= e($search) ?>" maxlength="100"></label><label class="field"><span>Statusi</span><select name="aktiv"><option value="">Të gjitha</option><option value="1" <?= $activeFilter==='1'?'selected':'' ?>>Aktive</option><option value="0" <?= $activeFilter==='0'?'selected':'' ?>>Çaktivizuara</option></select></label><button class="btn secondary">Filtro</button><a class="btn secondary" href="<?= e(app_url('/admin/produkte.php')) ?>">Pastro</a></form>
     <div class="table-wrap"><table class="product-catalog-table"><thead><tr><th>SKU</th><th>Produkti</th><th>Çmimi</th><th>Stoku</th><th>Skadenca më e afërt</th><th>Web</th><th>Veprime</th></tr></thead><tbody>
-    <?php foreach ($products as $product): ?>
+    <?php foreach ($catalogProducts as $product): ?>
         <tr><td><?= e($product['sku']) ?></td><td><?= e($product['emri']) ?><br><span class="badge <?= $product['statusi_stokut'] === 'Pa stok' ? 'red' : '' ?>"><?= e($product['statusi_stokut']) ?></span></td>
             <td><?= e(number_format((float) $product['cmimi'], 2)) ?> €</td><td><?= e($product['stoku_aktual']) ?> / <?= e($product['stoku_minimal']) ?> min.</td>
             <td><?= e($product['skadenca_me_e_afert'] ?? '—') ?></td><td><?= $product['i_dukshem_ne_web'] ? 'Po' : 'Jo' ?></td>
             <td class="product-actions"><a class="btn secondary small" href="<?= e(app_url('/admin/produkte.php?edit=' . $product['id'])) ?>">Ndrysho</a>
                 <form class="inline-form" method="post"><?= csrf_field() ?><input type="hidden" name="action" value="toggle_product"><input type="hidden" name="produkt_id" value="<?= e($product['id']) ?>"><button class="btn small <?= $product['aktiv'] ? 'danger' : 'secondary' ?>" type="submit"><?= $product['aktiv'] ? 'Çaktivizo' : 'Aktivizo' ?></button></form></td></tr>
     <?php endforeach; ?>
-    <?php if ($products === []): ?><tr><td colspan="7" class="empty">Katalogu është bosh. Shtoni produktin e parë.</td></tr><?php endif; ?>
+    <?php if ($catalogProducts === []): ?><tr><td colspan="7" class="empty">Nuk ka produkte që përputhen.</td></tr><?php endif; ?>
     </tbody></table></div>
+    <nav class="pagination" aria-label="Faqet e produkteve"><?php for($p=1;$p<=max(1,(int)ceil($totalProducts/$pageSize));$p++): ?><a class="btn small <?= $p===$page?'':'secondary' ?>" href="<?= e(app_url('/admin/produkte.php?q='.rawurlencode($search).'&aktiv='.rawurlencode($activeFilter).'&page='.$p)) ?>"><?= e($p) ?></a><?php endfor; ?><span class="help">Gjithsej <?= e($totalProducts) ?> produkte</span></nav>
 </section>
 <?php admin_footer(); ?>

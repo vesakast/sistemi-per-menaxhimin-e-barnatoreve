@@ -34,7 +34,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stock = $stockQuery->fetchColumn();
             $newQuantity = ($cart[$productId] ?? 0) + $quantity;
 
-            if ($stock === false || $newQuantity > (int) $stock || $newQuantity > 99) {
+            $candidateCart = $cart;
+            $candidateCart[$productId] = $newQuantity;
+            $candidateOffers = fetch_cart_offers($pdo, $bundleCart);
+            if ($stock === false || $newQuantity > 99 || !hb_cart_stock_is_available($candidateCart, $bundleCart, fetch_cart_products($pdo, $candidateCart), $candidateOffers)) {
                 $error = 'Sasia e kërkuar nuk është e disponueshme.';
             } else {
                 $cart[$productId] = $newQuantity;
@@ -49,6 +52,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$offer) {
             $error = 'Ky set nuk është më aktiv.';
         } else {
+            $candidateBundles = $bundleCart;
+            $candidateBundles[$offerId] = min(20, ($bundleCart[$offerId] ?? 0) + 1);
+            $allOffers = fetch_cart_offers($pdo, $candidateBundles);
+            $cartProductsForStock = fetch_cart_products($pdo, $cart);
+            if (count($allOffers) !== count($candidateBundles)
+                || !hb_cart_stock_is_available($cart, $candidateBundles, $cartProductsForStock, $allOffers)) {
+                $error = 'Nuk ka stok të mjaftueshëm për këtë sasi të setit.';
+            }
             foreach ($offer['artikujt'] as $item) {
                 if ($item['stoku_aktual'] < $item['sasia'] * (($bundleCart[$offerId] ?? 0) + 1)) {
                     $error = 'Nuk ka stok të mjaftueshëm për këtë sasi të setit.';
@@ -82,7 +93,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     || $quantity < 1
                     || $quantity > 99
                     || !isset($products[$id])
-                    || $quantity > (int) $products[$id]['stoku_aktual']
                 ) {
                     $error = 'Kontrolloni sasitë; një produkt mund të ketë stok më të ulët.';
                     break;
@@ -101,15 +111,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         break;
                     }
 
-                    foreach ($offers[$id]['artikujt'] as $item) {
-                        if ($item['stoku_aktual'] < $item['sasia'] * $quantity) {
-                            $error = 'Sasia e një produkti në set nuk është më e disponueshme.';
-                            break 2;
-                        }
-                    }
-
                     $bundleCart[$id] = $quantity;
                 }
+            }
+
+            if ($error === '' && !hb_cart_stock_is_available($cart, $bundleCart, $products, $offers)) {
+                $error = 'Sasia totale e një produkti në shportë e tejkalon stokun.';
             }
 
             if ($error === '') {
@@ -143,6 +150,9 @@ foreach ($cart as $productId => $quantity) {
 
 $unavailableCartItems = count($cartProducts) !== count($cart)
     || count($cartOffers) !== count($bundleCart);
+
+$unavailableCartItems = $unavailableCartItems
+    || !hb_cart_stock_is_available($cart, $bundleCart, $cartProducts, $cartOffers);
 
 foreach ($cart as $productId => $quantity) {
     if (

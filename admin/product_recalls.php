@@ -31,6 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $recallId = (int) $pdo->lastInsertId();
             intelligence_audit($pdo, 'Bllokoi batch-in ' . $batch['nr_batch'], 'recalls', 'batch', $batchId, null, ['product'=>$batch['emri'],'batch'=>$batch['nr_batch'],'stock'=>(int) $batch['sasia'],'reason'=>$reason]);
             $pdo->commit();
+            notify_recalled_batch_customers($pdo, $recallId, $batchId, (string)$batch['emri'], (string)$batch['nr_batch'], $reason);
             flash_message('Batch-i u bllokua. Nuk mund të përdoret në porosi të reja.');
             redirect('/admin/product_recalls.php?batch_id=' . $batchId);
         }
@@ -93,6 +94,7 @@ $recallHistory = $pdo->query(
      LEFT JOIN me_perdoruesit ru ON ru.id=r.recalled_by LEFT JOIN me_perdoruesit lu ON lu.id=r.released_by
      ORDER BY r.recalled_at DESC,r.id DESC LIMIT 100'
 )->fetchAll();
+$customerNotices = $pdo->query("SELECT n.notified_at,n.channel,o.kodi_gjurmimit,o.klienti,o.telefoni,o.email,p.emri,b.nr_batch FROM me_customer_recall_notices n JOIN me_porosite_online o ON o.id=n.porosia_id JOIN me_batch_recalls r ON r.id=n.recall_id JOIN me_stoku_batch b ON b.id=r.batch_id JOIN me_produktet p ON p.id=b.produkt_id ORDER BY n.notified_at DESC LIMIT 100")->fetchAll();
 
 admin_header('Product Recall & Batch Traceability');
 intelligence_nav('product_recalls.php');
@@ -118,6 +120,7 @@ render_flash();
 <section class="panel"><h2>Historiku i recall-eve</h2>
     <?php if ($recallHistory === []): ?><p class="empty">Nuk është regjistruar recall deri tani.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Produkti / batch</th><th>Arsyeja</th><th>Statusi</th><th>Bllokuar nga</th><th>Bllokuar më</th><th>Liruar nga</th><th>Liruar më</th></tr></thead><tbody><?php foreach($recallHistory as $recall): ?><tr><td><?= e($recall['emri']) ?> · <?= e($recall['nr_batch']) ?></td><td><?= e($recall['reason']) ?></td><td><?= e($recall['status']) ?></td><td><?= e($recall['recalled_by']??'—') ?></td><td><?= e($recall['recalled_at']) ?></td><td><?= e($recall['released_by']??'—') ?></td><td><?= e($recall['released_at']??'—') ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section>
+<section class="panel"><h2>Klientët e prekur nga lote të bllokuara</h2><p class="panel-intro">Shfaqen vetëm porosi të dorëzuara që kanë lëvizje të regjistruar nga loti. Email-i dërgohet kur SMTP është konfiguruar; rastet e tjera kërkojnë kontakt manual.</p><?php if($customerNotices===[]): ?><p class="empty">Nuk ka njoftime klientësh të regjistruara.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Klienti</th><th>Kontakti</th><th>Porosia</th><th>Produkti / loti</th><th>Njoftimi</th><th>Data</th></tr></thead><tbody><?php foreach($customerNotices as $notice): ?><tr><td><?= e($notice['klienti']) ?></td><td><?= e($notice['email']?:$notice['telefoni']) ?></td><td><?= e($notice['kodi_gjurmimit']) ?></td><td><?= e($notice['emri']) ?> · <?= e($notice['nr_batch']) ?></td><td><?= $notice['channel']==='email'?'Email dërguar':'Kontakt manual' ?></td><td><?= e($notice['notified_at']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 <?php if ($batchId): ?><section class="panel"><h2>Historiku i lëvizjeve · batch #<?= e($batchId) ?></h2>
     <?php if ($history === []): ?><p class="empty">Nuk ka lëvizje të regjistruara për këtë batch.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Data</th><th>Lloji</th><th>Sasia</th><th>Porosia</th><th>Përdoruesi</th></tr></thead><tbody><?php foreach ($history as $move): ?><tr><td><?= e($move['koha']) ?></td><td><?= e($move['lloji']) ?></td><td><?= e($move['sasia']) ?></td><td><?= e($move['porosia_id'] ?? '—') ?></td><td><?= e($move['username'] ?? 'Sistem') ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 </section><?php endif; ?>

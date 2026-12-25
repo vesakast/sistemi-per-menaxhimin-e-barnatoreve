@@ -2,7 +2,7 @@
 
 HerbaBloom është aplikacion PHP për administrimin e një barnatoreje bimore dhe shitjen online. Projekti përfshin panelin e stafit, dyqanin publik dhe një API REST në JSON. Aplikacioni përdor skemën MySQL me prefiksin `me_`; PHP komunikon me MySQL përmes PDO.
 
-> `database/schema.sql` përmban skemën bazë të tabelave dhe pamjes së stokut; migrimet 004–005 shtojnë veçmas tabelat e Intelligence Center dhe njoftimeve administrative. Skema nuk përmban rreshta porosish, produktesh, llogarish, fjalëkalimesh apo kredencialesh. Seed-et `001_herbabloom_bundles.sql` dhe `002_herbabloom_bundles.sql` krijojnë gjashtë sete vetëm kur produktet përbërëse ekzistojnë në katalog. README-ja nuk e zëvendëson prezantimin teknik dhe demonstrimin praktik të kërkuar në udhëzues.
+> `database/schema.sql` përmban skemën bazë; përdor `php scripts/migrate.php` për migrimet e Intelligence Center, njoftimeve, kalendarit dhe përmirësimet e këtij kontrolli. Skema nuk përmban rreshta porosish, produktesh, llogarish, fjalëkalimesh apo kredencialesh. Seed-et e seteve krijojnë oferta vetëm kur produktet përbërëse ekzistojnë në katalog.
 
 ## Animacionet e borës dhe numrave
 
@@ -98,8 +98,9 @@ herbabloom/
 
 1. Klono repository-n në dosjen e web-it të Laragon-it dhe ndiz Apache/MySQL.
 2. Krijo databazën `herbabloom_db` dhe importo `database/schema.sql` përmes HeidiSQL ose klientit MySQL. Skema krijon tabelat dhe pamjen; nuk fshin objekte ekzistuese dhe nuk fut porosi, produkte ose klientë. **Përdor databazë të re/bosh; mos importo mbi databazë me të dhëna që dëshiron t’i ruash.**
+   Për instalim automatik në databazë pa tabela përdor `php scripts/setup.php`; komanda refuzon databazë që ka tabela dhe ekzekuton migrimet pas skemës bazë.
 3. Importo ose krijo produktet reale në katalog, pastaj ekzekuto sipas radhës `database/seeds/001_herbabloom_bundles.sql` dhe `database/seeds/002_herbabloom_bundles.sql`. Skriptet krijojnë gjithsej gjashtë sete nga slugs ekzistues dhe llogarisin çmimet si shuma e çmimeve aktuale të përbërësve; nuk sajojnë ulje.
-4. Për një databazë ekzistuese, krijo backup dhe krahaso tabelat/kolonat para migrimit. Për instalime të reja, `schema.sql` krijon tabelat bazë, klientët/ofertat, dizajnin vizual dhe `me_user_sessions`, por nuk përfshin tabelat e migrimeve 004 dhe 005. Pas importimit të skemës, ekzekuto migrimet 004 dhe 005 për Intelligence Center dhe njoftimet administrative; migrimin 006 përdore vetëm në databazat ekzistuese ku mungon `me_user_sessions`. Për databazat ekzistuese, përdor migrimet 001–003 vetëm kur mungojnë strukturat e tyre përkatëse. Ekzekuto `004_intelligence_center.sql` vetëm pasi të verifikosh tabelat e reja dhe pamjen `me_produktet_stoku`; ai shton recalls, simulime, furnitorë, furnizime e activity replay dhe zëvendëson pamjen që të përjashtojë lotet e bllokuara. `005_admin_notifications.sql` shton tabelat e njoftimeve të stafit. Migrimet 004–006 nuk krijojnë të dhëna fillestare biznesi. Mos i ekzekuto mbi databazë aktive pa backup; pas migrimit kontrollo strukturat dhe sasitë e batch-eve. Mos importo `schema.sql` mbi databazën aktive.
+4. Për databazë ekzistuese, krijo backup. Pas importimit të `schema.sql` në databazë të re, vendos `DB_*` dhe ekzekuto `php scripts/migrate.php`. Komanda regjistron versionet e aplikuara në `me_schema_migrations` dhe ndalet nëse migrimi 008 duket pjesërisht i aplikuar. Në databazat me migrime 001–003 të kryera, runner-i zbaton 004–008. Për strukturë të pjesshme, ndalu dhe krahaso skemën para se të vazhdosh. Mos importo `schema.sql` mbi databazë aktive.
 5. Ekzekuto `composer install` për varësitë PHP. Për shkarkimin e paketave PHP CLI duhet të ketë aktivizuar extension-in `zip` ose të ketë `unzip`/7-Zip të disponueshëm. Në Laragon kontrollo `php -m`; nëse mungon `zip`, aktivizo `extension=zip` në `php.ini` të PHP CLI-së dhe rihap terminalin.
 6. Konfiguro variablat e mjedisit për procesin PHP:
 
@@ -107,6 +108,8 @@ herbabloom/
    - `DB_NAME` (parazgjedhja: `herbabloom_db`)
    - `DB_USER` dhe `DB_PASSWORD`
    - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`
+
+   Verifikimi i email-it dhe rikuperimi i fjalëkalimit dërgojnë linke njëpërdorimëshe që skadojnë pas 30 minutash. Pa SMTP funksional klienti nuk mund ta verifikojë email-in.
 
 7. Pasi ta krijosh administratorin fillestar sipas udhëzimeve më poshtë, hape dyqanin te `/web/index.php`, panelin te `/admin/login.php` ose API-në te `/api/`.
 
@@ -130,6 +133,22 @@ Në Laragon, adresat tipike janë `http://herbabloom.test/web/`, `http://herbabl
 Pas importimit, konfigurimi tjetër i dyqanit në `me_cilesimet` mund të plotësohet nga paneli. Skema që dorëzohet nuk krijon llogari fillestare apo fjalëkalim. OTP-ja kërkon `otp_email` të konfiguruar dhe SMTP funksional.
 
 `db.php` ka vlera parazgjedhëse për zhvillim lokal (`root` pa fjalëkalim). Në server ose në GitHub mos vendos kredenciale në kod: cakto variablat e mjedisit dhe përdor përdorues MySQL me privilegje minimale. Mos publiko `SMTP_PASSWORD`, fjalëkalime, kode OTP, të dhëna klientësh ose kopje të databazës.
+
+Për demonstrim mund të mbushësh vetëm një katalog bosh: në PowerShell vendos `$env:HB_SEED_DEMO='YES'` dhe ekzekuto `php scripts/seed_demo.php`. Seed-i shton tri produkte sintetike dhe ilustrimin origjinal `assets/demo-herb.svg`; nuk krijon porosi ose llogari dhe refuzon katalog që ka produkte.
+
+## Kontrollet e porosive, stokut dhe llogarive
+
+- Oferta e setit çaktivizohet e gjitha kur çaktivizohet ose hiqet nga web-i një përbërës. Shporta dhe checkout mbledhin kërkesat e stokut për artikuj individualë dhe të gjitha setet para se të lejojnë vazhdimin; rezervimi ruan kontrollin transaksional FEFO.
+- Recall-i gjurmon lëvizjet sipas batch-it, bllokon kalimin e porosisë në rrugë/dorëzim dhe regjistron njoftimin me email për porositë e dorëzuara. Kur SMTP dështon ose porosia nuk ka email, paneli shënon rastin për kontakt manual.
+- Farmacisti konfirmon listën e loteve FEFO para statusit “Në përgatitje”. Korrigjimi i stokut ruan ndryshimin me arsyen dhe përdoruesin në `me_stoku_levizjet`.
+- Gjurmimi publik kufizohet në 10 kërkime për IP në minutë në web dhe API. Nuk kthen kontaktin, arsyet e brendshme të anulimit ose shënimet e stafit.
+- Llogaritë e klientëve kërkojnë email të verifikuar. Linket e verifikimit dhe rikuperimit janë të hash-uara, njëpërdorimëshe dhe skadojnë pas 30 minutash.
+- `admin/kategorite.php` menaxhon kategoritë. Furnizimet mbështesin ndryshim drafti, pranim real të pjesshëm/të plotë dhe anulim të pjesës së mbetur.
+- Porosia ka gjendje pagese të ndarë nga dërgesa. Paneli regjistron pagesa/rimbursime dhe nxjerr faturë të printueshme; mund të zgjidhet “Ruaj si PDF” nga dritarja e printimit.
+- Raportet mbështesin periudhë, CSV, kosto batch-i dhe fitim bruto të llogaritshëm. Porositë e vjetra pa kosto batch-i shfaqen veçmas si njësi pa kosto historike.
+- Produktet, shitjet dhe historiku kanë kërkim/filtrim/paginim. Krijimi i porosive, llogaritja e shumës së artikujve dhe kalimi i statuseve kalojnë në funksione të përbashkëta.
+
+Për kontrollet lokale: `npm run test:business` teston rregullat e stokut, shumën, lejet e statuseve, pagesat, OTP-në dhe fushat publike të gjurmimit. `npm run test:stock`, `npm run test:review` dhe `npm run test:api-auth` kërkojnë `DB_NAME` të një databaze të veçantë që mbaron me `_test`; testet bëjnë rollback dhe refuzojnë databazë tjetër. `test:review` mbulon linket njëpërdorimëshe, rikthimin e stokut në anulim, korrigjimet e stokut, faturën, lotet, recall-in, pagesën cash dhe pranimin e pjesshëm/të plotë të furnizimit. `test:api-auth` provon endpoint-et me sesione sintetike për admin, farmacist dhe kurier.
 
 ## INTELLIGENCE CENTER
 
@@ -183,3 +202,23 @@ Për databazat ekzistuese, ekzekuto në HeidiSQL migrimin [006_user_sessions.sql
 - `composer.lock` versionohet, ndërsa `vendor/` përjashtohet nga Git; instalo varësitë me `composer install`.
 - `database/schema.sql` përmban strukturën bazë të tabelave `me_` dhe pamjen e stokut, por jo tabelat e Intelligence Center dhe njoftimeve administrative që krijohen nga migrimet 004–005. Skema nuk përmban porosi, katalog privat, llogari, fjalëkalime apo kredenciale. Setet fillestare krijohen veçmas me skriptet e seed-it pas importimit të katalogut.
 - Commit-et në GitHub nuk duhen paraqitur si regjistrim i plotë i çdo faze të zhvillimit. Dokumentet e publikuara përshkruajnë veçoritë sipas implementimit aktual; demonstrimi praktik mbetet i domosdoshëm.
+
+## Verifikimi i pikave të profesorit · 24 dhjetor 2026
+
+Migrimi `008_professor_review.sql` u aplikua në databazën lokale `herbabloom_db` përmes HeidiSQL; query pasuese konfirmoi pesë tabelat dhe pesë kolonat e reja. Për testin e integrimit u krijua databazë e përkohshme bosh `herbabloom_review_test`, u importua `database/schema.sql`, u ekzekutuan migrimet 004–008 dhe testi përfundoi me sukses. Databaza provuese u hoq pas testit; databaza reale nuk u përdor për shkrime testi.
+
+Kontrollet e kryera:
+
+- `php -l` kaloi për 60 skedarë PHP të projektit.
+- `npm run test:business` kaloi 22 pohime për stokun e kombinuar, shumën, autorizimin e statuseve, pagesat, OTP-në dhe fshehjen e të dhënave private në gjurmimin publik.
+- `npm run test:stock` kaloi rezervimin/rikthimin e stokut dhe bllokimin e ofertës me produkt joaktiv në databazë të izoluar.
+- `npm run test:review` kaloi 38 pohime integrimi në databazë të izoluar për tokenët e klientit, anulimin/rikthimin e stokut, korrigjimin e stokut, faturën, lotet, recall-in, pagesën cash dhe furnizimin e pjesshëm/të plotë.
+- `npm run test:api-auth` kaloi 10 kërkesa API me sesione sintetike: admin/farmacist shohin porositë sipas rolit, kurieri vetëm porositë e caktuara, fushat financiare janë të kufizuara dhe shkrimet refuzojnë rolet e palejuara.
+- Roli i panjohur refuzohet nga rregulli i përbashkët i kalimit të statusit; testi i rregullave tani ka 22 pohime.
+- `npm run test:motion`, `npm run check:js` dhe `git diff --check` kaluan; u shfaqën vetëm paralajmërime për LF/CRLF.
+- Në Postman, API-ja lokale ktheu `200` për `/products`, `422` për `page=0` dhe `401` për `/orders` pa autentikim.
+- U dërgua një email provues përmes variablave ekzistuese `SMTP_*`; kredencialet nuk ruhen në repository dhe nuk shfaqen në log.
+
+Statusi i pagesës përditësohet si “Papaguar”, “Pjesërisht paguar” ose “Paguar” sipas shumës neto; rimbursimi i plotë shënohet “Rimbursuar”.
+
+Eksporti PDF i raporteve kryhet me “Printo / Ruaj si PDF” të shfletuesit. Fitimi bruto është i llogaritshëm vetëm kur kostoja historike e lotit është regjistruar; raporti veçon njësitë pa kosto dhe nuk shpik vlera për porositë e vjetra. Kontrolli vetëm-lexim në databazën lokale gjeti 9/9 rreshta furnizimi me kosto loti, por vetëm 4 nga 54 rreshta shitjeje të dorëzuara lidhen me këto kosto; 50 rreshta shitjeje mbeten pa kosto historike të rikuperueshme. Testet Postman të shënuara këtu mbulojnë vetëm endpoint-et e listuara, jo çdo rrjedhë të autentikuar të panelit.
